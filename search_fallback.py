@@ -1,5 +1,5 @@
 """
-Search-index fetcher for HLvault HK (v0.5).
+Search-index fetcher for HLvault HK (v0.5.3).
 Discovers public Carousell HK single-post listings (`site:carousell.com.hk/p/`)
 through search APIs (Serper.dev, SerpApi, or Google Custom Search JSON API)
 without connecting directly from GitHub Actions IPs to Carousell HK.
@@ -70,7 +70,7 @@ def _result_to_item(
     snippet: str,
     image_url: str = "",
 ) -> Dict[str, Any] | None:
-    from scraper import NOISE_BRAND_RE, canonicalize_listing_url, detect_sale_status, deterministic_id, sanitize_http_url
+    from scraper import NOISE_BRAND_RE, _normalize_image_url, canonicalize_listing_url, detect_sale_status, deterministic_id, sanitize_http_url
 
     href = sanitize_http_url(link, allowed_hosts=ALLOWED_CH_HOSTS)
     if not href or "/p/" not in href:
@@ -84,8 +84,10 @@ def _result_to_item(
 
     sale_status = detect_sale_status(snippet, title, allow_unknown=True)
     sz = extract_sizes(None, title, cleaned_for_size)
+    if sz.get("is_small_only"):
+        return None
     vis = detect_brand_and_suspect(title, cleaned_for_size, image_url)
-    img_clean = sanitize_http_url(image_url, strip_query=False) if image_url else ""
+    img_clean = _normalize_image_url(image_url) if image_url else ""
     shipping_val = DEFAULT_SHIPPING_HKD if price_hkd > 0 else 0
     total_val = (price_hkd + shipping_val) if price_hkd > 0 else None
     if sale_status == "sold":

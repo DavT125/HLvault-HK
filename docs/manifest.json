@@ -1,7 +1,7 @@
 {
   "name": "HLvault HK",
   "short_name": "HLvault",
-  "description": "v0.5 · 開 App 自動更新・自動分類（可以購買 / 已售罄 / 待確認）· EU 40/41/42",
+  "description": "v0.5.3 · 開 App 自動更新・自動分類（可以購買 / 已售罄 / 待確認）· EU 40/41/42",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#FAF8F5",

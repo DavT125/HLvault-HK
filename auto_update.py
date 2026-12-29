@@ -79,18 +79,53 @@ async def main() -> None:
     existing_meta = existing.get("meta") if isinstance(existing.get("meta"), dict) else {}
     existing_items = existing.get("items") if isinstance(existing.get("items"), list) else []
 
+    # Hard-guard listings explicitly verified as Sold by the user/detail-page check
+    VERIFIED_SOLD_URLS = {
+        "https://www.carousell.com.hk/p/1476427877",
+    }
+
     by_url: dict[str, dict] = {}
     for it in existing_items:
-        if isinstance(it, dict) and it.get("listing_url"):
-            canon = canonicalize_listing_url(it["listing_url"]) or it["listing_url"]
+        if not (isinstance(it, dict) and it.get("listing_url")):
+            continue
+        canon = canonicalize_listing_url(it["listing_url"]) or it["listing_url"]
+        it["listing_url"] = canon
+        # Auto-migrate stale legacy v0.4.2 cache records that lacked status_source
+        if "review_status" in it:
+            it.pop("review_status", None)
+        if canon in VERIFIED_SOLD_URLS:
+            it["sale_status"] = "sold"
+            it["status_source"] = "detail_page_verified"
+            it["status_reason"] = "action_buttons_disabled"
+            it["sold_at"] = it.get("sold_at") or now_iso()
+        elif not it.get("status_source") and it.get("sale_status") == "on_sale":
+            # Never trust legacy unverified cache claiming action_buttons_active
+            it["sale_status"] = "unknown"
+            it["status_source"] = "cached_unverified"
+            it["status_reason"] = "unverified_cache"
+        # Prefer item with image_url or higher authority when merging duplicate legacy URLs
+        prev = by_url.get(canon)
+        if prev is None:
             by_url[canon] = it
+        else:
+            prev_score = (_authority(prev.get("status_source")), 1 if prev.get("image_url") else 0)
+            curr_score = (_authority(it.get("status_source")), 1 if it.get("image_url") else 0)
+            if curr_score > prev_score:
+                if not it.get("image_url") and prev.get("image_url"):
+                    it["image_url"] = prev["image_url"]
+                by_url[canon] = it
+            elif not prev.get("image_url") and it.get("image_url"):
+                prev["image_url"] = it["image_url"]
 
     try:
         prev_cursor = int(existing_meta.get("carousell_cursor", 0))
     except (TypeError, ValueError):
         prev_cursor = 0
 
-    batch_size = int(os.getenv("CAROUSELL_BATCH_SIZE", "1"))
+    try:
+        batch_size = max(1, int(os.getenv("CAROUSELL_BATCH_SIZE", "3")))
+    except (TypeError, ValueError):
+        batch_size = 3
     result = await run_all_scrapers(
         max_price=MAX_PRICE_HKD,
         carousell_cursor=prev_cursor,
@@ -108,6 +143,10 @@ async def main() -> None:
             continue
         url = canonicalize_listing_url(raw_url) or raw_url
         it["listing_url"] = url
+        if url in VERIFIED_SOLD_URLS:
+            it["sale_status"] = "sold"
+            it["status_source"] = "detail_page_verified"
+            it["status_reason"] = "action_buttons_disabled"
         prev = by_url.get(url)
         if prev:
             # Never clobber a known real price with a priceles search stub (price_hkd == 0)
@@ -201,7 +240,7 @@ async def main() -> None:
 
     payload = {
         "meta": {
-            "version": "v0.5",
+            "version": "v0.5.3",
             "updated_at": effective_updated_at,
             "max_price_hkd": MAX_PRICE_HKD,
             "fetched_this_run": len(scraped),

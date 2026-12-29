@@ -18,7 +18,7 @@ logger = logging.getLogger("hlvault.scraper")
 
 ALLOWED_HOSTS = {"www.carousell.com.hk", "carousell.com.hk"}
 HULA_HOSTS = {"thehula.com", "www.thehula.com"}
-USER_AGENT = "HLvaultHK/5.0 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
+USER_AGENT = "HLvaultHK/5.3 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
 FX_USD_TO_HKD = 7.78
 FX_EUR_TO_HKD = 8.45
 DEFAULT_SHIPPING_HKD = 30
@@ -43,7 +43,7 @@ ACTIVE_MARKERS = re.compile(
 )
 # Shared HKD price regex excluding US$, US $, S$, SG$, NT$, AU$, A$, CA$, C$, NZ$, TW$, RM
 HKD_PRICE_RE = re.compile(
-    r"(?<![A-Za-z])(?<!US\s)(?<!NT\s)(?<!SG\s)(?<!AU\s)(?<!CA\s)(?<!NZ\s)(?<!TW\s)(?<!RM\s)(?<!S\s)(?<!A\s)(?<!C\s)(?:HK\$|HKD\s*|\$\s*)([\d,]+(?:\.\d+)?)",
+    r"(?:HK\$\s*|HKD\s+|(?<!\bUS)(?<!\bNT)(?<!\bSG)(?<!\bAU)(?<!\bCA)(?<!\bNZ)(?<!\bTW)(?<!\bRM)(?<!\bS)(?<!\bA)(?<!\bC)(?<!\bUS\s)(?<!\bNT\s)(?<!\bSG\s)(?<!\bAU\s)(?<!\bCA\s)(?<!\bNZ\s)(?<!\bTW\s)(?<!\bRM\s)(?<!\bS\s)(?<!\bA\s)(?<!\bC\s)\$\s*)([\d,]+(?:\.\d+)?)",
     re.IGNORECASE,
 )
 NOISE_BRAND_RE = re.compile(
@@ -58,7 +58,7 @@ EXACT_BTN_LABEL_RE = re.compile(r"^(?:make\s*offer|chat|buy|buy\s*now|立即購�
 
 def _strip_non_visible_html(raw: str) -> BeautifulSoup:
     soup = BeautifulSoup(raw, "html.parser")
-    for tag in soup.find_all(["script", "style", "noscript", "template"]):
+    for tag in soup.find_all(["script", "style", "noscript", "template", "nav", "header", "footer"]):
         tag.decompose()
     return soup
 
@@ -189,8 +189,23 @@ def sanitize_http_url(raw: str, base: str = "", allowed_hosts: set | None = None
     return joined
 
 
+CAROUSELL_ID_RE = re.compile(r"^/p/(?:.*-)?(\d{6,})/?$")
+
+
+def _normalize_image_url(raw: str) -> str:
+    """Rewrites Google Translate image proxy URLs back to direct media.karousell.com CDN."""
+    clean = sanitize_http_url(raw, strip_query=False)
+    if not clean:
+        return ""
+    p = urlparse(clean)
+    host = (p.hostname or "").lower()
+    if host == "media-karousell-com.translate.goog":
+        return urlunparse(("https", "media.karousell.com", p.path, "", "", ""))
+    return clean
+
+
 def canonicalize_listing_url(raw: str) -> str:
-    """Normalizes URL for deduplication/merging (https, www host for Carousell HK, no query/trailing slash)."""
+    """Normalizes URL for deduplication/merging (https, www host, and /p/<id> for Carousell HK)."""
     clean = sanitize_http_url(raw, strip_query=True)
     if not clean:
         return ""
@@ -199,6 +214,10 @@ def canonicalize_listing_url(raw: str) -> str:
     if host == "carousell.com.hk":
         host = "www.carousell.com.hk"
     path = p.path.rstrip("/") if p.path != "/" else "/"
+    if host == "www.carousell.com.hk":
+        m = CAROUSELL_ID_RE.match(path)
+        if m:
+            path = f"/p/{m.group(1)}"
     return urlunparse(("https", host, path, "", "", ""))
 
 
@@ -287,7 +306,7 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
         if not vt:
             continue
         vsz = extract_sizes(vt, "", "")
-        if vsz["eu_sizes"]:
+        if vsz["eu_sizes"] or vsz.get("is_small_only"):
             any_variant_has_size = True
             hits = [s for s in vsz["eu_sizes"] if s in target_sizes]
             if hits:
@@ -327,7 +346,7 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
 
     images = prod.get("images") or []
     img_raw = images[0].get("src", "") if images else ""
-    img_url = sanitize_http_url(img_raw, strip_query=False)
+    img_url = _normalize_image_url(img_raw)
 
     vis = detect_brand_and_suspect(f"{vendor} {title}", full_desc[:600], img_url)
     final_brand = vis["brand"] if vis["brand"] != "Unknown" else (vendor or "Designer")
@@ -474,9 +493,11 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
         img_raw = first_img.get("url", "") if isinstance(first_img, dict) else str(first_img)
     elif row.get("thumbnailUrl") or row.get("imageUrl"):
         img_raw = str(row.get("thumbnailUrl") or row.get("imageUrl"))
-    img_url = sanitize_http_url(img_raw, strip_query=False)
+    img_url = _normalize_image_url(img_raw)
 
     sz = extract_sizes(None, title, desc)
+    if sz.get("is_small_only"):
+        return None
     if sz["eu_sizes"] and not any(s in target_sizes for s in sz["eu_sizes"]):
         return None
 
@@ -524,20 +545,20 @@ async def fetch_carousell_via_apify(
     next_cursor = (start + step) % n_q
 
     endpoint = f"https://api.apify.com/v2/actors/{APIFY_CAROUSELL_ACTOR}/run-sync-get-dataset-items"
-    include_details = os.getenv("APIFY_INCLUDE_DETAILS", "0").strip() == "1"
+    include_details = os.getenv("APIFY_INCLUDE_DETAILS", "1").strip() == "1"
     payload = {
         "mode": "search",
         "country": "hong_kong",
         "queries": queries,
         "sortBy": "recent",
         "priceMax": max_price,
-        "maxItems": 20,
+        "maxItems": 15,
         "includeDetails": include_details,
     }
     if include_details:
         payload["maxDetailItems"] = 10
     try:
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=240.0) as client:
             res = await client.post(
                 endpoint,
                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
