@@ -6,14 +6,18 @@
   <meta name="theme-color" content="#1A1715" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="HLvault HK" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.tailwindcss.com; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' https: http: data:; connect-src 'self' https://api.github.com; base-uri 'self';" />
   <link rel="manifest" href="./manifest.json" />
-  <title>HLvault HK · 開 App 自動更新（手機版）</title>
+  <title>HLvault HK v0.5 · 開 App 自動更新（手機版）</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 </head>
 <body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-24">
   <header class="bg-white border-b border-[#E6E0D6] sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
     <div class="min-w-0">
-      <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">HLvault HK</h1>
+      <div class="flex items-center gap-2">
+        <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">HLvault HK</h1>
+        <span class="px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#7A7269] text-[10px] font-semibold">v0.5</span>
+      </div>
       <p id="updatedAtText" class="text-[11px] text-[#7A7269] truncate">載入最新放盤中...</p>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
@@ -21,7 +25,7 @@
         ⚙︎
       </button>
       <button id="refreshBtn" class="px-3.5 py-1.5 rounded-full bg-[#1A1715] text-white text-xs font-semibold">
-        立即重整
+        重讀快取
       </button>
     </div>
   </header>
@@ -36,22 +40,36 @@
 
     <!-- Filter bar -->
     <div id="filterBar" class="flex flex-wrap items-center gap-2">
-      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家..." class="flex-1 min-w-[160px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
-      <select id="sourceSelect" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家、關鍵詞..." class="flex-1 min-w-[170px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
+      <select id="sourceSelect" aria-label="平台篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
         <option value="ALL">全部平台</option>
         <option value="HULA HK">HULA HK</option>
         <option value="Carousell HK">Carousell HK</option>
       </select>
-      <select id="maxPriceSelect" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+      <select id="sizeSelect" aria-label="尺碼篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+        <option value="ALL">全部尺碼</option>
+        <option value="40">EU 40</option>
+        <option value="40.5">EU 40.5</option>
+        <option value="41">EU 41</option>
+        <option value="41.5">EU 41.5</option>
+        <option value="42">EU 42</option>
+        <option value="ASK">碼數待問</option>
+      </select>
+      <select id="maxPriceSelect" aria-label="價錢上限" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
         <option value="700">≤ HK$700</option>
         <option value="1500">≤ HK$1,500</option>
         <option value="3000" selected>≤ HK$3,000</option>
         <option value="100000">全部價錢</option>
       </select>
+      <select id="sortSelect" aria-label="排序方式" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+        <option value="price_asc">價錢：低 → 高</option>
+        <option value="price_desc">價錢：高 → 低</option>
+        <option value="newest">最新偵測</option>
+      </select>
     </div>
 
     <!-- Auto-classified cards grid (read-only) -->
-    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
 
     <!-- 17-brand quick search hub -->
     <div id="hubView" class="hidden space-y-3"></div>
@@ -66,6 +84,9 @@
       </div>
       <p class="text-[11px] text-[#7A7269] leading-relaxed">
         貼上只限 <code class="px-1 bg-stone-100 rounded">DavT125/HLvault-HK</code> 嘅 Fine-grained GitHub Token（權限只需要 <strong>Actions: Read and write</strong>）。Token <strong>只存喺你呢部手機嘅 localStorage</strong>，唔會上載到 GitHub。
+      </p>
+      <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+        安全提示：請勿喺公用電腦輸入 Token；如曾誤貼截圖，建議去 GitHub 隨時撤銷／重新產生。
       </p>
       <div class="space-y-2">
         <label class="block text-[11px] font-semibold">GitHub Repository（可改）</label>
@@ -116,7 +137,7 @@
       { name: 'Aquazzura', aliases: '菠蘿鞋 / 綁帶', slug: 'aquazzura-heels' },
       { name: 'Gianvito Rossi', aliases: 'GR / 透明拼接', slug: 'gianvito-rossi-heels' },
       { name: 'Chanel', aliases: '小香 / 雙色鞋', slug: 'chanel-heels' },
-      { name: 'Dior', aliases: 'J\'Adior / 貓跟', slug: 'dior-heels' },
+      { name: 'Dior', aliases: "J'Adior / 貓跟", slug: 'dior-heels' },
       { name: 'Saint Laurent', aliases: 'YSL / Opyum', slug: 'ysl-heels' },
       { name: 'Prada', aliases: '三角標 / 尖頭', slug: 'prada-heels' },
       { name: 'Gucci', aliases: '馬銜扣 / 絲絨', slug: 'gucci-heels' },
@@ -175,11 +196,15 @@
 
     function reasonBadgeText(item) {
       const r = String(item.status_reason || '');
-      if (r === 'action_buttons_active') return '判定：有 Make Offer / Chat';
+      if (r === 'action_buttons_active') return '判定：已核實 Make Offer / Chat 可按';
       if (r === 'action_buttons_disabled') return '判定：按鈕已停用（已售）';
       if (r === 'sold_marker') return '判定：內文標示已售';
       if (r === 'reserved_marker') return '判定：內文標示已保留';
       if (r === 'shopify_inventory') return '判定：Shopify 庫存狀態';
+      if (r === 'apify_status') return '判定：Apify API 狀態回報';
+      if (r === 'active_marker') return '判定：摘要標示放售／現貨';
+      if (r === 'missed_in_feed') return '判定：連續 3 次未出現於庫存';
+      if (r === 'unverified_cache') return '判定：舊快取未重驗按鈕（待更新）';
       return '判定：搜尋摘要待查按鈕';
     }
 
@@ -202,7 +227,7 @@
       hub.innerHTML = `
         <div class="bg-white border border-[#E6E0D6] rounded-2xl p-4 space-y-1">
           <h2 class="text-sm font-bold">17 品牌簡稱一鍵直搜（Carousell HK / HULA HK）</h2>
-          <p class="text-[11px] text-[#7A7269]">喺你手機直接開原網搜尋，即時睇最新放盤。</p>
+          <p class="text-[11px] text-[#7A7269]">喺你手機直接開原網搜尋，即時睇最新放盤與實圖。</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           ${QUICK_BRANDS.map(b => {
@@ -225,10 +250,16 @@
       `;
     }
 
+    function itemSortPrice(item) {
+      const p = Number(item.total_hkd ?? item.price_hkd ?? 0);
+      return p > 0 ? p : 999999;
+    }
+
     function render() {
       const grid = document.getElementById('grid');
       const hub = document.getElementById('hubView');
       const filterBar = document.getElementById('filterBar');
+      const maxPriceEl = document.getElementById('maxPriceSelect');
 
       const onSaleAll = allItems.filter(x => normalizeBucket(x) === 'on_sale');
       const soldAll = allItems.filter(x => normalizeBucket(x) === 'sold');
@@ -250,29 +281,52 @@
       grid.classList.remove('hidden');
       filterBar.classList.remove('hidden');
 
-      const maxP = Number(document.getElementById('maxPriceSelect').value) || 3000;
+      // Hide/disable price filter on Sold tab where all sold items should remain visible
+      maxPriceEl.disabled = (mode === 'sold');
+      maxPriceEl.classList.toggle('opacity-40', mode === 'sold');
+
+      const maxP = Number(maxPriceEl.value) || 3000;
       const srcFilter = document.getElementById('sourceSelect').value;
+      const sizeFilter = document.getElementById('sizeSelect').value;
+      const sortMode = document.getElementById('sortSelect').value;
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
 
       const pool = mode === 'sold' ? soldAll : (mode === 'unknown' ? unknownAll : onSaleAll);
-      const list = pool.filter(x => {
+      let list = pool.filter(x => {
         if (srcFilter !== 'ALL' && (x.source || '') !== srcFilter) return false;
+        const sizes = Array.isArray(x.eu_sizes) ? x.eu_sizes.map(String) : [];
+        if (sizeFilter === 'ASK' && sizes.length > 0) return false;
+        if (sizeFilter !== 'ALL' && sizeFilter !== 'ASK' && !sizes.includes(sizeFilter)) return false;
+
         const hasPrice = Number(x.price_hkd) > 0;
         const totalVal = Number(x.total_hkd ?? x.price_hkd ?? Infinity);
         if (mode !== 'sold' && hasPrice && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
         if (q) {
-          const hay = `${x.brand || ''} ${x.title || ''} ${x.description || ''} ${x.source || ''}`.toLowerCase();
+          const cuesStr = Array.isArray(x.cues) ? x.cues.join(' ') : '';
+          const hay = `${x.brand || ''} ${x.title || ''} ${x.description || ''} ${x.check_point || ''} ${cuesStr} ${x.source || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
+      list = [...list].sort((a, b) => {
+        if (sortMode === 'price_desc') {
+          const pa = Number(a.price_hkd) > 0 ? Number(a.total_hkd ?? a.price_hkd) : -1;
+          const pb = Number(b.price_hkd) > 0 ? Number(b.total_hkd ?? b.price_hkd) : -1;
+          return pb - pa;
+        }
+        if (sortMode === 'newest') {
+          return Date.parse(b.last_seen_at || b.fetched_at || 0) - Date.parse(a.last_seen_at || a.fetched_at || 0);
+        }
+        return itemSortPrice(a) - itemSortPrice(b);
+      });
+
       if (!list.length) {
         const emptyMsg = mode === 'sold'
-          ? '暫時未偵測到已售罄盤源。'
+          ? '目前篩選條件下未有已售罄盤源。'
           : (mode === 'unknown'
-              ? '暫時冇狀態待確認嘅結果。'
-              : '目前篩選條件下暫無可購買盤源，試吓調高價錢上限或轉去「全部平台」。');
+              ? '目前篩選條件下冇待確認嘅結果。'
+              : '目前篩選條件下暫無可購買盤源，試吓放寬尺碼、調高價錢上限或轉去「全部平台」。');
         grid.innerHTML = `<div class="col-span-full bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center text-xs text-[#7A7269]">${emptyMsg}</div>`;
         return;
       }
@@ -286,24 +340,52 @@
         const badgeCls = isSold
           ? 'bg-stone-800 text-white'
           : (isUnknown ? 'bg-sky-700 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'));
+        const sizes = Array.isArray(s.eu_sizes) ? s.eu_sizes : [];
+        const cues = Array.isArray(s.cues) ? s.cues.slice(0, 3) : [];
+        const hasShip = Number(s.shipping_hkd) > 0 && Number(s.price_hkd) > 0 && !isSold;
+        const totalTxt = (hasShip && Number(s.total_hkd) > Number(s.price_hkd))
+          ? `<div class="text-[10px] text-[#7A7269]">含運約 HK$${escapeHtml(s.total_hkd)}</div>`
+          : '';
+
+        const priceHtml = Number(s.price_hkd) > 0
+          ? `<div class="text-right leading-tight">
+               <span class="font-bold text-base ${isSold ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}</span>
+               ${totalTxt}
+             </div>`
+          : `<span class="text-sky-800 text-xs font-semibold">撳入原 Post 睇價</span>`;
+
+        const sizeBadge = sizes.length
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F3EFE9] text-[#1A1715]">EU ${escapeHtml(sizes.join('/'))}</span>${s.is_hidden_in_desc ? `<span class="px-1.5 py-0.5 rounded text-[9px] bg-amber-50 text-amber-800 border border-amber-200">內文碼數</span>` : ''}`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">碼數待問</span>`;
+
+        const metaTop = imgSrc
+          ? `<div class="relative aspect-[4/3] bg-[#F3EFE9]">
+               <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover ${isSold ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" />
+               <div class="hidden w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>預覽圖未能載入 · 撳下方睇原 Post</span></div>
+               <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715]/85 text-white">${escapeHtml(s.brand || 'Designer')}</span>
+               <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
+             </div>`
+          : `<div class="px-3.5 pt-3 flex items-center justify-between gap-2">
+               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715] text-white">${escapeHtml(s.brand || 'Designer')}</span>
+               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
+             </div>`;
 
         return `
           <article class="bg-white border ${isSold ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
             <div>
-              <div class="relative aspect-[4/3] bg-[#F3EFE9]">
-                ${imgSrc
-  ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover ${isSold ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><div class="hidden w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>預覽圖未能載入 · 撳下方睇原 Post 實圖</span></div>`
-  : `<div class="w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>未有預覽圖（需接 Apify／HULA JSON）</span></div>`}
-                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715]/85 text-white">${escapeHtml(s.brand || 'Designer')}</span>
-                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
-                ${s.eu_sizes && s.eu_sizes.length ? `<span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-[#1A1715]">EU ${escapeHtml(s.eu_sizes.join('/'))}</span>` : ''}
-              </div>
-              <div class="p-3.5 space-y-1.5">
-                <div class="flex items-baseline justify-between gap-2">
-                  <span class="text-[11px] font-medium text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
-                  <span class="font-bold text-base ${isSold ? 'line-through text-stone-400' : (Number(s.price_hkd) > 0 ? 'text-[#1A1715]' : 'text-sky-800 text-xs')}">${Number(s.price_hkd) > 0 ? `HK$${escapeHtml(s.price_hkd)}${Number(s.shipping_hkd) > 0 && !isSold ? `<span class="text-[10px] font-normal text-[#7A7269]"> (+$${escapeHtml(s.shipping_hkd)})</span>` : ''}` : '撳入原 Post 睇價'}</span>
+              ${metaTop}
+              <div class="p-3.5 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] font-medium text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
+                    ${sizeBadge}
+                  </div>
+                  ${priceHtml}
                 </div>
-                <h3 class="text-xs sm:text-sm font-medium leading-snug line-clamp-2">${escapeHtml(s.title)}</h3>
+                <h3 class="text-xs sm:text-sm font-semibold leading-snug line-clamp-2">${escapeHtml(s.title)}</h3>
+                ${s.description ? `<p class="text-[11px] text-[#5C554E] leading-relaxed line-clamp-2">${escapeHtml(s.description)}</p>` : ''}
+                ${s.check_point ? `<p class="text-[10px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug">${escapeHtml(s.check_point)}</p>` : ''}
+                ${cues.length ? `<div class="flex flex-wrap gap-1">${cues.map(c => `<span class="px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#5C554E] text-[9px]">${escapeHtml(c)}</span>`).join('')}</div>` : ''}
                 <p class="text-[10px] text-[#7A7269]">${escapeHtml(reasonBadgeText(s))}</p>
               </div>
             </div>
@@ -322,8 +404,15 @@
       if (!entries.length) { bar.innerHTML = ''; return; }
       bar.innerHTML = entries.map(([name, info]) => {
         const st = info.status;
-        if (st === 'ok') {
-          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(name)} ✓ 抓到 ${escapeHtml(info.fetched || 0)} 對</span>`;
+        const count = Number(info.fetched || 0);
+        if (st === 'ok' && count > 0) {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(name)} ✓ 抓到 ${count} 對</span>`;
+        }
+        if (st === 'ok' && count === 0) {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-stone-100 border-stone-200 text-stone-700">${escapeHtml(name)} · 0 對符合條件</span>`;
+        }
+        if (st === 'partial') {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-amber-50 border-amber-200 text-amber-900">${escapeHtml(name)} · 部分抓取（${count} 對）</span>`;
         }
         if (st === 'not_configured') {
           return `<span class="px-2.5 py-1 rounded-full border font-medium bg-stone-100 border-stone-200 text-stone-700">${escapeHtml(name)} 待設 API Key（顯示快取）</span>`;
@@ -353,9 +442,9 @@
           : '尚未更新';
         document.getElementById('updatedAtText').textContent = `上次更新：${dt}`;
         renderSourceHealth(meta);
-        if (meta.circuit_broken) {
-          const reason = Array.isArray(meta.errors) && meta.errors.length ? `（原因：${meta.errors[0]}）` : '';
-          banner.textContent = `上次所有資料源都未能連線，已保留舊快取資料。${reason}`;
+        if (Array.isArray(meta.errors) && meta.errors.length) {
+          const prefix = meta.circuit_broken ? '上次所有資料源都未能連線，已保留舊快取資料。' : '部分資料源更新異常（已保留舊快取）：';
+          banner.textContent = `${prefix}（${meta.errors.join(' | ')}）`;
           banner.classList.remove('hidden');
         }
         render();
@@ -367,7 +456,7 @@
         }
         return false;
       } finally {
-        if (btn && !silent) { btn.disabled = false; btn.textContent = '立即重整'; }
+        if (btn && !silent) { btn.disabled = false; btn.textContent = '重讀快取'; }
       }
     }
 
@@ -385,10 +474,10 @@
           setTimeout(() => showSyncBanner(''), 4000);
           return;
         }
-        if (tries >= 24) {
+        if (tries >= 12) {
           clearInterval(pollTimer);
           pollTimer = null;
-          showSyncBanner('背景更新已派發，但 GitHub Pages 仲同步緊，稍後再撳「立即重整」。', 'warn');
+          showSyncBanner('背景更新已完成派發（可能無新資料或 Pages 同步中），可稍後再撳「重讀快取」。', 'warn');
         }
       }, 10000);
     }
@@ -420,7 +509,7 @@
         });
         if (res.status === 204 || res.status === 200) {
           setStore(LS_LAST_TRIGGER, String(Date.now()));
-          showSyncBanner('背景更新已開始（約 20–60 秒，連 GitHub Pages 同步），完成後會自動重載...', 'sky');
+          showSyncBanner('背景更新已開始（約 20–90 秒，連 GitHub Pages 同步），完成後會自動重載...', 'sky');
           startPollingForNewData(baselineTs);
         } else {
           showSyncBanner(`觸發失敗（HTTP ${res.status}），請喺 ⚙︎ 檢查 Token 權限（需 Actions: Read and write）。`, 'warn');
@@ -445,9 +534,14 @@
       modal.classList.remove('hidden');
     }
 
+    function closeSettings() {
+      modal.classList.add('hidden');
+    }
+
     document.getElementById('settingsBtn').addEventListener('click', openSettings);
-    document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.add('hidden'));
-    modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
+    document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+    modal.addEventListener('click', e => { if (e.target === modal) closeSettings(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeSettings(); });
 
     document.getElementById('savePatBtn').addEventListener('click', () => {
       const repoVal = repoInput.value.trim() || 'DavT125/HLvault-HK';
@@ -460,7 +554,7 @@
       if (p) setStore(LS_PAT, p); else delStore(LS_PAT);
       setStore(LS_AUTO, autoChk.checked ? '1' : '0');
       settingsStatus.textContent = p ? '已儲存到本機 ✓' : '已儲存（未填 Token）';
-      setTimeout(() => modal.classList.add('hidden'), 600);
+      setTimeout(closeSettings, 600);
     });
 
     document.getElementById('clearPatBtn').addEventListener('click', () => {
@@ -479,11 +573,12 @@
       setStore(LS_REPO, repoVal);
       const p = patInput.value.trim();
       if (p) setStore(LS_PAT, p);
+      setStore(LS_AUTO, autoChk.checked ? '1' : '0');
       if (!getStore(LS_PAT)) {
         settingsStatus.textContent = '請先貼上 Fine-grained GitHub Token。';
         return;
       }
-      modal.classList.add('hidden');
+      closeSettings();
       triggerWorkflowUpdate(true);
     });
 
@@ -498,7 +593,9 @@
 
     document.getElementById('searchInput').addEventListener('input', render);
     document.getElementById('sourceSelect').addEventListener('change', render);
+    document.getElementById('sizeSelect').addEventListener('change', render);
     document.getElementById('maxPriceSelect').addEventListener('change', render);
+    document.getElementById('sortSelect').addEventListener('change', render);
     document.getElementById('refreshBtn').addEventListener('click', () => loadData(false));
 
     // Initial load -> automatic on-open trigger if configured
