@@ -7,57 +7,141 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="HLvault HK" />
   <link rel="manifest" href="./manifest.json" />
-  <title>HLvault HK · 每3小時自動更新（手機版）</title>
+  <title>HLvault HK · 開 App 自動更新（手機版）</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 </head>
-<body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-20">
+<body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-24">
   <header class="bg-white border-b border-[#E6E0D6] sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
     <div class="min-w-0">
       <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">HLvault HK</h1>
       <p id="updatedAtText" class="text-[11px] text-[#7A7269] truncate">載入最新放盤中...</p>
     </div>
-    <button id="refreshBtn" class="shrink-0 px-3.5 py-1.5 rounded-full bg-[#1A1715] text-white text-xs font-semibold">
-      重新載入
-    </button>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="settingsBtn" title="自動更新設定" aria-label="自動更新設定" class="w-8 h-8 rounded-full border border-[#E6E0D6] bg-white text-[#1A1715] text-sm flex items-center justify-center">
+        ⚙︎
+      </button>
+      <button id="refreshBtn" class="px-3.5 py-1.5 rounded-full bg-[#1A1715] text-white text-xs font-semibold">
+        立即重整
+      </button>
+    </div>
   </header>
 
-  <main class="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+  <main class="max-w-5xl mx-auto p-3 sm:p-5 space-y-3.5">
+    <!-- Per-source health pills -->
+    <div id="sourceHealthBar" class="flex flex-wrap items-center gap-2 text-[11px]"></div>
+
+    <!-- Live background update / alert banner -->
+    <div id="syncBanner" class="hidden rounded-2xl p-3 text-xs bg-sky-50 border border-sky-200 text-sky-900"></div>
     <div id="alertBanner" class="hidden rounded-2xl p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900"></div>
 
-    <!-- Mobile-friendly filter bar -->
-    <div class="flex flex-wrap items-center gap-2">
-      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家..." class="flex-1 min-w-[180px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
+    <!-- Filter bar -->
+    <div id="filterBar" class="flex flex-wrap items-center gap-2">
+      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家..." class="flex-1 min-w-[160px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
+      <select id="sourceSelect" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+        <option value="ALL">全部平台</option>
+        <option value="HULA HK">HULA HK</option>
+        <option value="Carousell HK">Carousell HK</option>
+      </select>
       <select id="maxPriceSelect" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
-        <option value="700" selected>≤ HK$700</option>
-        <option value="1200">≤ HK$1,200</option>
+        <option value="700">≤ HK$700</option>
+        <option value="1500">≤ HK$1,500</option>
+        <option value="3000" selected>≤ HK$3,000</option>
         <option value="100000">全部價錢</option>
       </select>
     </div>
 
+    <!-- Auto-classified cards grid (read-only) -->
     <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+    <!-- 17-brand quick search hub -->
+    <div id="hubView" class="hidden space-y-3"></div>
   </main>
 
+  <!-- Settings Modal (On-Open Auto-Refresh via GitHub workflow_dispatch) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-3.5 shadow-xl border border-[#E6E0D6]">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold">開 App 自動更新設定（只存本機）</h2>
+        <button id="closeSettingsBtn" class="text-stone-400 hover:text-stone-700 text-lg leading-none" aria-label="關閉">×</button>
+      </div>
+      <p class="text-[11px] text-[#7A7269] leading-relaxed">
+        貼上只限 <code class="px-1 bg-stone-100 rounded">DavT125/HLvault-HK</code> 嘅 Fine-grained GitHub Token（權限只需要 <strong>Actions: Read and write</strong>）。Token <strong>只存喺你呢部手機嘅 localStorage</strong>，唔會上載到 GitHub。
+      </p>
+      <div class="space-y-2">
+        <label class="block text-[11px] font-semibold">GitHub Repository（可改）</label>
+        <input id="repoInput" type="text" value="DavT125/HLvault-HK" class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-xs" />
+        <label class="block text-[11px] font-semibold">Fine-grained PAT Token</label>
+        <input id="patInput" type="password" placeholder="github_pat_..." class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-xs" autocomplete="off" />
+        <label class="flex items-center gap-2 text-[11px] pt-1">
+          <input id="autoOnOpenChk" type="checkbox" class="rounded" />
+          <span>每次開 App 自動背景觸發更新（15 分鐘冷卻）</span>
+        </label>
+      </div>
+      <p id="settingsStatus" class="text-[11px] text-[#7A7269]"></p>
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <button id="clearPatBtn" class="py-2 rounded-xl border border-stone-300 text-stone-700 text-[11px] font-medium">清除</button>
+        <button id="triggerNowBtn" class="py-2 rounded-xl border border-[#1A1715] text-[#1A1715] text-[11px] font-semibold">立即觸發</button>
+        <button id="savePatBtn" class="py-2 rounded-xl bg-[#1A1715] text-white text-[11px] font-semibold">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Fixed Mobile Bottom Navigation -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
-    <button data-mode="on_sale" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-bold text-[#1A1715] bg-[#F3EFE9]">
-      <span>放緊盤 (<span id="onSaleBadge">0</span>)</span>
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-1 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
+    <button data-mode="on_sale" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]">
+      <span>可以購買 (<span id="onSaleBadge">0</span>)</span>
     </button>
-    <button data-mode="suspect" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]">
-      <span>疑似盤 (<span id="suspectBadge">0</span>)</span>
+    <button data-mode="sold" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+      <span>已售罄 (<span id="soldBadge">0</span>)</span>
     </button>
-    <button data-mode="archived" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]">
-      <span>已售紀錄 (<span id="archivedBadge">0</span>)</span>
+    <button data-mode="unknown" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+      <span>待確認 (<span id="unknownBadge">0</span>)</span>
+    </button>
+    <button data-mode="hub" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+      <span>一鍵直搜</span>
     </button>
   </nav>
 
   <script>
-    let allItems = [];
-    let mode = 'on_sale';
-    let overrides = {};
-    try { overrides = JSON.parse(localStorage.getItem('hv_gh_overrides') || '{}') || {}; } catch { overrides = {}; }
+    const QUICK_BRANDS = [
+      { name: 'Roger Vivier', aliases: 'RV / 方扣 / Rofer Vivier', slug: 'roger-vivier-heels' },
+      { name: 'Christian Louboutin', aliases: 'CL / 紅底鞋', slug: 'louboutin-heels' },
+      { name: 'Jimmy Choo', aliases: 'JC / 婚鞋閃粉', slug: 'jimmy-choo-heels' },
+      { name: 'Valentino', aliases: '窩釘 / Rockstud', slug: 'valentino-heels' },
+      { name: 'Salvatore Ferragamo', aliases: 'SF / Vinaigamo / 蝴蝶結', slug: 'ferragamo-heels' },
+      { name: 'Sergio Rossi', aliases: 'SR / RS / 金屬片', slug: 'sergio-rossi-heels' },
+      { name: 'Rene Caovilla', aliases: 'RC / 蛇形繞腳', slug: 'rene-caovilla-heels' },
+      { name: 'Miu Miu', aliases: '瑪麗珍 / 芭蕾扣帶', slug: 'miu-miu-heels' },
+      { name: 'Manolo Blahnik', aliases: 'MB / 鑽扣方頭', slug: 'manolo-blahnik-heels' },
+      { name: 'Aquazzura', aliases: '菠蘿鞋 / 綁帶', slug: 'aquazzura-heels' },
+      { name: 'Gianvito Rossi', aliases: 'GR / 透明拼接', slug: 'gianvito-rossi-heels' },
+      { name: 'Chanel', aliases: '小香 / 雙色鞋', slug: 'chanel-heels' },
+      { name: 'Dior', aliases: 'J\'Adior / 貓跟', slug: 'dior-heels' },
+      { name: 'Saint Laurent', aliases: 'YSL / Opyum', slug: 'ysl-heels' },
+      { name: 'Prada', aliases: '三角標 / 尖頭', slug: 'prada-heels' },
+      { name: 'Gucci', aliases: '馬銜扣 / 絲絨', slug: 'gucci-heels' },
+      { name: 'Bottega Veneta', aliases: 'BV / 方頭編織', slug: 'bottega-veneta-heels' }
+    ];
 
-    function saveOverrides() {
-      try { localStorage.setItem('hv_gh_overrides', JSON.stringify(overrides)); } catch {}
+    const COOLDOWN_MS = 15 * 60 * 1000;
+    const LS_PAT = 'hv_gh_pat';
+    const LS_REPO = 'hv_gh_repo';
+    const LS_AUTO = 'hv_gh_auto_open';
+    const LS_LAST_TRIGGER = 'hv_gh_last_trigger';
+
+    let allItems = [];
+    let lastMetaUpdatedAt = '';
+    let mode = 'on_sale';
+    let pollTimer = null;
+
+    function getStore(k, fallback = '') {
+      try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; }
+    }
+    function setStore(k, v) {
+      try { localStorage.setItem(k, v); } catch {}
+    }
+    function delStore(k) {
+      try { localStorage.removeItem(k); } catch {}
     }
 
     function escapeHtml(val) {
@@ -74,154 +158,356 @@
       } catch { return fallback; }
     }
 
-    function effectiveStatus(item) {
-      const ov = overrides[item.id];
-      if (ov && ov.sale_status) return ov.sale_status;
-      return item.sale_status || 'on_sale';
+    function normalizeBucket(item) {
+      const st = String(item.sale_status || 'on_sale').toLowerCase();
+      if (st === 'sold' || st === 'reserved') return 'sold';
+      if (st === 'unknown') return 'unknown';
+      return 'on_sale';
     }
 
-    function effectiveNote(item) {
-      const ov = overrides[item.id];
-      if (ov && typeof ov.note === 'string') return ov.note;
-      return item.follow_up_note || '';
+    function statusLabel(item) {
+      const st = String(item.sale_status || 'on_sale').toLowerCase();
+      if (st === 'reserved') return '已保留';
+      if (st === 'sold') return '已售罄';
+      if (st === 'unknown') return '待確認';
+      return item.is_suspect ? '疑似放盤' : '可以購買';
+    }
+
+    function reasonBadgeText(item) {
+      const r = String(item.status_reason || '');
+      if (r === 'action_buttons_active') return '判定：有 Make Offer / Chat';
+      if (r === 'action_buttons_disabled') return '判定：按鈕已停用（已售）';
+      if (r === 'sold_marker') return '判定：內文標示已售';
+      if (r === 'reserved_marker') return '判定：內文標示已保留';
+      if (r === 'shopify_inventory') return '判定：Shopify 庫存狀態';
+      return '判定：搜尋摘要待查按鈕';
+    }
+
+    function showSyncBanner(msg, tone = 'sky') {
+      const el = document.getElementById('syncBanner');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.className = `rounded-2xl p-3 text-xs border ${
+        tone === 'ok'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : tone === 'warn'
+            ? 'bg-amber-50 border-amber-200 text-amber-900'
+            : 'bg-sky-50 border-sky-200 text-sky-900'
+      }`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function renderHub() {
+      const hub = document.getElementById('hubView');
+      hub.innerHTML = `
+        <div class="bg-white border border-[#E6E0D6] rounded-2xl p-4 space-y-1">
+          <h2 class="text-sm font-bold">17 品牌簡稱一鍵直搜（Carousell HK / HULA HK）</h2>
+          <p class="text-[11px] text-[#7A7269]">喺你手機直接開原網搜尋，即時睇最新放盤。</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${QUICK_BRANDS.map(b => {
+            const url = `https://www.carousell.com.hk/%E5%A5%B3%E8%A3%9D/%E9%AB%98%E8%B7%9F%E9%9E%8B/${encodeURIComponent(b.slug)}/q-5514/`;
+            const hulaUrl = `https://thehula.com/collections/shoes?q=${encodeURIComponent(b.name)}`;
+            return `
+              <div class="bg-white border border-[#E6E0D6] rounded-2xl p-3.5 space-y-2">
+                <div>
+                  <div class="font-bold text-sm">${escapeHtml(b.name)}</div>
+                  <div class="text-[11px] text-[#7A7269]">別名／關鍵詞：${escapeHtml(b.aliases)}</div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-xl bg-[#1A1715] text-white text-center text-[11px] font-semibold">Carousell 直搜</a>
+                  <a href="${escapeHtml(hulaUrl)}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-xl border border-[#1A1715] text-[#1A1715] text-center text-[11px] font-semibold">HULA HK</a>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     function render() {
-      const maxP = Number(document.getElementById('maxPriceSelect').value) || 700;
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const grid = document.getElementById('grid');
+      const hub = document.getElementById('hubView');
+      const filterBar = document.getElementById('filterBar');
 
-      const onSaleAll = allItems.filter(x => effectiveStatus(x) === 'on_sale');
-      const suspectAll = onSaleAll.filter(x => x.is_suspect);
-      const archivedAll = allItems.filter(x => effectiveStatus(x) !== 'on_sale');
+      const onSaleAll = allItems.filter(x => normalizeBucket(x) === 'on_sale');
+      const soldAll = allItems.filter(x => normalizeBucket(x) === 'sold');
+      const unknownAll = allItems.filter(x => normalizeBucket(x) === 'unknown');
 
       document.getElementById('onSaleBadge').textContent = onSaleAll.length;
-      document.getElementById('suspectBadge').textContent = suspectAll.length;
-      document.getElementById('archivedBadge').textContent = archivedAll.length;
+      document.getElementById('soldBadge').textContent = soldAll.length;
+      document.getElementById('unknownBadge').textContent = unknownAll.length;
 
-      let pool = mode === 'archived' ? archivedAll : (mode === 'suspect' ? suspectAll : onSaleAll);
-      let list = pool.filter(x => {
+      if (mode === 'hub') {
+        grid.classList.add('hidden');
+        filterBar.classList.add('hidden');
+        hub.classList.remove('hidden');
+        renderHub();
+        return;
+      }
+
+      hub.classList.add('hidden');
+      grid.classList.remove('hidden');
+      filterBar.classList.remove('hidden');
+
+      const maxP = Number(document.getElementById('maxPriceSelect').value) || 3000;
+      const srcFilter = document.getElementById('sourceSelect').value;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const pool = mode === 'sold' ? soldAll : (mode === 'unknown' ? unknownAll : onSaleAll);
+      const list = pool.filter(x => {
+        if (srcFilter !== 'ALL' && (x.source || '') !== srcFilter) return false;
+        const hasPrice = Number(x.price_hkd) > 0;
         const totalVal = Number(x.total_hkd ?? x.price_hkd ?? Infinity);
-        if (mode !== 'archived' && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
+        if (mode !== 'sold' && hasPrice && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
         if (q) {
-          const hay = `${x.brand} ${x.title} ${x.description || ''} ${effectiveNote(x)}`.toLowerCase();
+          const hay = `${x.brand || ''} ${x.title || ''} ${x.description || ''} ${x.source || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
-      const grid = document.getElementById('grid');
       if (!list.length) {
-        grid.innerHTML = `<div class="col-span-full bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center text-xs text-[#7A7269]">${mode === 'archived' ? '暫時未有已售紀錄。喺「放緊盤」發現賣咗嘅鞋，撳「標記已售」就會搬嚟呢度。' : '目前條件下暫無未賣放盤，試吓調高價錢上限。'}</div>`;
+        const emptyMsg = mode === 'sold'
+          ? '暫時未偵測到已售罄盤源。'
+          : (mode === 'unknown'
+              ? '暫時冇狀態待確認嘅結果。'
+              : '目前篩選條件下暫無可購買盤源，試吓調高價錢上限或轉去「全部平台」。');
+        grid.innerHTML = `<div class="col-span-full bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center text-xs text-[#7A7269]">${emptyMsg}</div>`;
         return;
       }
 
       grid.innerHTML = list.map(s => {
-        const st = effectiveStatus(s);
-        const isArch = st !== 'on_sale';
+        const bucket = normalizeBucket(s);
+        const isSold = bucket === 'sold';
+        const isUnknown = bucket === 'unknown';
         const imgSrc = safeUrl(s.image_url, '');
         const linkHref = safeUrl(s.listing_url, '#');
+        const badgeCls = isSold
+          ? 'bg-stone-800 text-white'
+          : (isUnknown ? 'bg-sky-700 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'));
+
         return `
-          <article class="bg-white border ${isArch ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
+          <article class="bg-white border ${isSold ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
             <div>
               <div class="relative aspect-[4/3] bg-[#F3EFE9]">
-                ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" class="w-full h-full object-cover ${isArch ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.style.display='none'" />` : `<div class="w-full h-full flex items-center justify-center text-xs text-[#7A7269]">撳下方直達原 Post 睇實圖</div>`}
-                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isArch ? 'bg-stone-800 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-[#1A1715]/85 text-white')}">
-                  ${isArch ? (st === 'reserved' ? '已保留' : '已售出') : escapeHtml(s.brand || 'Unknown')}
-                </span>
+                ${imgSrc
+  ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover ${isSold ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><div class="hidden w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>預覽圖未能載入 · 撳下方睇原 Post 實圖</span></div>`
+  : `<div class="w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>未有預覽圖（需接 Apify／HULA JSON）</span></div>`}
+                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715]/85 text-white">${escapeHtml(s.brand || 'Designer')}</span>
+                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
                 ${s.eu_sizes && s.eu_sizes.length ? `<span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-[#1A1715]">EU ${escapeHtml(s.eu_sizes.join('/'))}</span>` : ''}
               </div>
               <div class="p-3.5 space-y-1.5">
                 <div class="flex items-baseline justify-between gap-2">
-                  <span class="text-[11px] text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
-                  <span class="font-bold text-base ${isArch ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}${Number(s.shipping_hkd) > 0 && !isArch ? `<span class="text-[10px] font-normal text-[#7A7269]"> (+$${escapeHtml(s.shipping_hkd)})</span>` : ''}</span>
+                  <span class="text-[11px] font-medium text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
+                  <span class="font-bold text-base ${isSold ? 'line-through text-stone-400' : (Number(s.price_hkd) > 0 ? 'text-[#1A1715]' : 'text-sky-800 text-xs')}">${Number(s.price_hkd) > 0 ? `HK$${escapeHtml(s.price_hkd)}${Number(s.shipping_hkd) > 0 && !isSold ? `<span class="text-[10px] font-normal text-[#7A7269]"> (+$${escapeHtml(s.shipping_hkd)})</span>` : ''}` : '撳入原 Post 睇價'}</span>
                 </div>
                 <h3 class="text-xs sm:text-sm font-medium leading-snug line-clamp-2">${escapeHtml(s.title)}</h3>
-                ${isArch ? `
-                  <div class="pt-1 flex gap-1.5">
-                    <input data-note-in="${escapeHtml(s.id)}" value="${escapeHtml(effectiveNote(s))}" placeholder="跟進賣家備註..." class="flex-1 px-2.5 py-1.5 rounded-lg border text-[11px]" />
-                    <button data-save-note="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-[#1A1715] text-white text-[10px] font-semibold">儲存</button>
-                  </div>
-                ` : ''}
+                <p class="text-[10px] text-[#7A7269]">${escapeHtml(reasonBadgeText(s))}</p>
               </div>
             </div>
-            <div class="p-3.5 pt-0 space-y-1.5">
+            <div class="p-3.5 pt-0">
               <a href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="block w-full py-2 rounded-xl bg-[#1A1715] text-white text-center text-xs font-semibold">直達賣家原 Post →</a>
-              ${isArch
-                ? `<button data-status-id="${escapeHtml(s.id)}" data-status-val="on_sale" class="w-full py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-[11px] font-semibold">↩ 還原為放緊盤</button>`
-                : `<div class="grid grid-cols-2 gap-1.5">
-                    <button data-status-id="${escapeHtml(s.id)}" data-status-val="sold" class="py-1.5 rounded-lg border border-stone-300 text-stone-700 text-[11px]">標記已售</button>
-                    <button data-status-id="${escapeHtml(s.id)}" data-status-val="reserved" class="py-1.5 rounded-lg border border-amber-300 text-amber-900 text-[11px]">已保留</button>
-                  </div>`
-              }
             </div>
           </article>
         `;
       }).join('');
     }
 
-    async function loadData() {
+    function renderSourceHealth(meta) {
+      const bar = document.getElementById('sourceHealthBar');
+      const ss = meta.source_status || {};
+      const entries = Object.entries(ss);
+      if (!entries.length) { bar.innerHTML = ''; return; }
+      bar.innerHTML = entries.map(([name, info]) => {
+        const st = info.status;
+        if (st === 'ok') {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(name)} ✓ 抓到 ${escapeHtml(info.fetched || 0)} 對</span>`;
+        }
+        if (st === 'not_configured') {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-stone-100 border-stone-200 text-stone-700">${escapeHtml(name)} 待設 API Key（顯示快取）</span>`;
+        }
+        if (st === 'empty') {
+          return `<span class="px-2.5 py-1 rounded-full border font-medium bg-stone-50 border-stone-200 text-stone-600">${escapeHtml(name)} 今次冇新結果</span>`;
+        }
+        return `<span class="px-2.5 py-1 rounded-full border font-medium bg-amber-50 border-amber-200 text-amber-900">${escapeHtml(name)} 連線異常（保留舊快取）</span>`;
+      }).join('');
+    }
+
+    async function loadData(silent = false) {
       const btn = document.getElementById('refreshBtn');
-      if (btn) { btn.disabled = true; btn.textContent = '載入中...'; }
+      if (btn && !silent) { btn.disabled = true; btn.textContent = '載入中...'; }
       const banner = document.getElementById('alertBanner');
-      banner.classList.add('hidden');
+      if (!silent) banner.classList.add('hidden');
       try {
-        const res = await fetch(`./data/listings.json?t=${Date.now()}`);
+        const res = await fetch(`./data/listings.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         allItems = Array.isArray(data.items) ? data.items : [];
         const meta = data.meta || {};
-        const dt = meta.updated_at ? new Date(meta.updated_at).toLocaleString('zh-HK', { hour12: false, timeZone: 'Asia/Hong_Kong' }) + ' HKT' : '尚未更新';
-        document.getElementById('updatedAtText').textContent = `上次自動更新：${dt}`;
+        const prevTs = lastMetaUpdatedAt;
+        lastMetaUpdatedAt = meta.updated_at || '';
+        const dt = lastMetaUpdatedAt
+          ? new Date(lastMetaUpdatedAt).toLocaleString('zh-HK', { hour12: false, timeZone: 'Asia/Hong_Kong' }) + ' HKT'
+          : '尚未更新';
+        document.getElementById('updatedAtText').textContent = `上次更新：${dt}`;
+        renderSourceHealth(meta);
         if (meta.circuit_broken) {
           const reason = Array.isArray(meta.errors) && meta.errors.length ? `（原因：${meta.errors[0]}）` : '';
-          banner.textContent = `上次雲端抓取遇到平台限流或規則阻擋，已自動啟用熔斷保護並保留舊快取資料。${reason}`;
+          banner.textContent = `上次所有資料源都未能連線，已保留舊快取資料。${reason}`;
           banner.classList.remove('hidden');
         }
         render();
+        return Boolean(prevTs && lastMetaUpdatedAt && lastMetaUpdatedAt !== prevTs);
       } catch (err) {
-        banner.textContent = `讀取 latest listings 失敗：${err.message}`;
-        banner.classList.remove('hidden');
+        if (!silent) {
+          banner.textContent = `讀取 listings 失敗：${err.message}`;
+          banner.classList.remove('hidden');
+        }
+        return false;
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '重新載入'; }
+        if (btn && !silent) { btn.disabled = false; btn.textContent = '立即重整'; }
       }
     }
 
-    document.getElementById('grid').addEventListener('click', e => {
-      const stBtn = e.target.closest('[data-status-id]');
-      if (stBtn) {
-        const id = stBtn.dataset.statusId;
-        const st = stBtn.dataset.statusVal;
-        overrides[id] = { ...(overrides[id] || {}), sale_status: st };
-        saveOverrides();
-        render();
+    function startPollingForNewData(baselineTs) {
+      if (pollTimer) clearInterval(pollTimer);
+      let tries = 0;
+      pollTimer = setInterval(async () => {
+        if (document.hidden) return;
+        tries += 1;
+        await loadData(true);
+        if (lastMetaUpdatedAt && lastMetaUpdatedAt !== baselineTs) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          showSyncBanner('已更新至最新結果 ✓', 'ok');
+          setTimeout(() => showSyncBanner(''), 4000);
+          return;
+        }
+        if (tries >= 24) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          showSyncBanner('背景更新已派發，但 GitHub Pages 仲同步緊，稍後再撳「立即重整」。', 'warn');
+        }
+      }, 10000);
+    }
+
+    async function triggerWorkflowUpdate(force = false) {
+      const pat = getStore(LS_PAT).trim();
+      const repo = (getStore(LS_REPO) || 'DavT125/HLvault-HK').trim();
+      if (!pat) return;
+      if (!/^(?!.*\.\.)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+        showSyncBanner('Repo 格式唔正確，請喺 ⚙︎ 設定檢查（例：DavT125/HLvault-HK）。', 'warn');
         return;
       }
-      const noteBtn = e.target.closest('[data-save-note]');
-      if (noteBtn) {
-        const id = noteBtn.dataset.saveNote;
-        const inp = document.querySelector(`[data-note-in="${CSS.escape(id)}"]`);
-        if (inp) {
-          overrides[id] = { ...(overrides[id] || {}), note: inp.value.trim().slice(0, 300) };
-          saveOverrides();
-          const orig = noteBtn.textContent;
-          noteBtn.textContent = '已儲存 ✓';
-          setTimeout(() => { noteBtn.textContent = orig; }, 1500);
-        }
+      const lastTrig = Number(getStore(LS_LAST_TRIGGER, '0'));
+      const dataAge = lastMetaUpdatedAt ? (Date.now() - Date.parse(lastMetaUpdatedAt)) : Infinity;
+      if (!force && (Date.now() - lastTrig < COOLDOWN_MS || dataAge < COOLDOWN_MS)) {
+        return;
       }
+      const baselineTs = lastMetaUpdatedAt;
+      showSyncBanner('開 App 自動更新：正在背景觸發 GitHub Actions...', 'sky');
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/auto_scrape.yml/dispatches`, {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'Authorization': `Bearer ${pat}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ref: 'main' }),
+        });
+        if (res.status === 204 || res.status === 200) {
+          setStore(LS_LAST_TRIGGER, String(Date.now()));
+          showSyncBanner('背景更新已開始（約 20–60 秒，連 GitHub Pages 同步），完成後會自動重載...', 'sky');
+          startPollingForNewData(baselineTs);
+        } else {
+          showSyncBanner(`觸發失敗（HTTP ${res.status}），請喺 ⚙︎ 檢查 Token 權限（需 Actions: Read and write）。`, 'warn');
+        }
+      } catch (e) {
+        showSyncBanner(`觸發更新出錯：${e.message}`, 'warn');
+      }
+    }
+
+    // Settings modal wiring
+    const modal = document.getElementById('settingsModal');
+    const patInput = document.getElementById('patInput');
+    const repoInput = document.getElementById('repoInput');
+    const autoChk = document.getElementById('autoOnOpenChk');
+    const settingsStatus = document.getElementById('settingsStatus');
+
+    function openSettings() {
+      repoInput.value = getStore(LS_REPO, 'DavT125/HLvault-HK');
+      patInput.value = getStore(LS_PAT, '');
+      autoChk.checked = getStore(LS_AUTO, '1') === '1';
+      settingsStatus.textContent = getStore(LS_PAT) ? '已儲存本機 Token，開 App 會自動更新。' : '未設定 Token（只會顯示 GitHub 上現有快取）。';
+      modal.classList.remove('hidden');
+    }
+
+    document.getElementById('settingsBtn').addEventListener('click', openSettings);
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
+
+    document.getElementById('savePatBtn').addEventListener('click', () => {
+      const repoVal = repoInput.value.trim() || 'DavT125/HLvault-HK';
+      if (!/^(?!.*\.\.)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoVal)) {
+        settingsStatus.textContent = 'Repo 格式唔啱，請用 owner/repo 格式。';
+        return;
+      }
+      setStore(LS_REPO, repoVal);
+      const p = patInput.value.trim();
+      if (p) setStore(LS_PAT, p); else delStore(LS_PAT);
+      setStore(LS_AUTO, autoChk.checked ? '1' : '0');
+      settingsStatus.textContent = p ? '已儲存到本機 ✓' : '已儲存（未填 Token）';
+      setTimeout(() => modal.classList.add('hidden'), 600);
+    });
+
+    document.getElementById('clearPatBtn').addEventListener('click', () => {
+      delStore(LS_PAT);
+      delStore(LS_LAST_TRIGGER);
+      patInput.value = '';
+      settingsStatus.textContent = '已清除本機 Token。';
+    });
+
+    document.getElementById('triggerNowBtn').addEventListener('click', () => {
+      const repoVal = repoInput.value.trim() || 'DavT125/HLvault-HK';
+      if (!/^(?!.*\.\.)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoVal)) {
+        settingsStatus.textContent = 'Repo 格式唔啱，請用 owner/repo 格式。';
+        return;
+      }
+      setStore(LS_REPO, repoVal);
+      const p = patInput.value.trim();
+      if (p) setStore(LS_PAT, p);
+      if (!getStore(LS_PAT)) {
+        settingsStatus.textContent = '請先貼上 Fine-grained GitHub Token。';
+        return;
+      }
+      modal.classList.add('hidden');
+      triggerWorkflowUpdate(true);
     });
 
     document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
       mode = b.dataset.mode;
-      document.querySelectorAll('.mode-btn').forEach(x => x.className = 'mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]');
-      b.className = 'mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-bold text-[#1A1715] bg-[#F3EFE9]';
+      document.querySelectorAll('.mode-btn').forEach(x => {
+        x.className = 'mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]';
+      });
+      b.className = 'mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]';
       render();
     }));
 
     document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('sourceSelect').addEventListener('change', render);
     document.getElementById('maxPriceSelect').addEventListener('change', render);
-    document.getElementById('refreshBtn').addEventListener('click', loadData);
+    document.getElementById('refreshBtn').addEventListener('click', () => loadData(false));
 
-    loadData();
+    // Initial load -> automatic on-open trigger if configured
+    (async () => {
+      await loadData(false);
+      if (getStore(LS_PAT) && getStore(LS_AUTO, '1') === '1') {
+        triggerWorkflowUpdate(false);
+      }
+    })();
   </script>
 </body>
 </html>
