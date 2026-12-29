@@ -1,11 +1,17 @@
 {
   "meta": {
-    "updated_at": "2026-12-29T07:39:56.173840+00:00",
+    "updated_at": "2026-12-29T11:47:08.454679+00:00",
     "max_price_hkd": 700,
+    "fetched_this_run": 0,
+    "new_this_run": 0,
+    "updated_this_run": 0,
     "on_sale_count": 9,
     "archived_count": 0,
-    "circuit_broken": false,
-    "errors": []
+    "circuit_broken": true,
+    "errors": [
+      "christian-louboutin-heels: HTTP 403 (access restricted) — circuit breaker opened to protect your IP."
+    ],
+    "cached_fallback": true
   },
   "items": [
     {
