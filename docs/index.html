@@ -38,7 +38,7 @@
   </main>
 
   <!-- Fixed Mobile Bottom Navigation -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-2 py-2 flex items-center justify-around">
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
     <button data-mode="on_sale" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-bold text-[#1A1715] bg-[#F3EFE9]">
       <span>放緊盤 (<span id="onSaleBadge">0</span>)</span>
     </button>
@@ -100,7 +100,8 @@
 
       let pool = mode === 'archived' ? archivedAll : (mode === 'suspect' ? suspectAll : onSaleAll);
       let list = pool.filter(x => {
-        if (mode !== 'archived' && x.total_hkd > maxP) return false;
+        const totalVal = Number(x.total_hkd ?? x.price_hkd ?? Infinity);
+        if (mode !== 'archived' && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
         if (q) {
           const hay = `${x.brand} ${x.title} ${x.description || ''} ${effectiveNote(x)}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -123,7 +124,7 @@
           <article class="bg-white border ${isArch ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
             <div>
               <div class="relative aspect-[4/3] bg-[#F3EFE9]">
-                ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" class="w-full h-full object-cover ${isArch ? 'grayscale opacity-75' : ''}" loading="lazy" />` : `<div class="w-full h-full flex items-center justify-center text-xs text-[#7A7269]">撳下方直達原 Post 睇實圖</div>`}
+                ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" class="w-full h-full object-cover ${isArch ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.style.display='none'" />` : `<div class="w-full h-full flex items-center justify-center text-xs text-[#7A7269]">撳下方直達原 Post 睇實圖</div>`}
                 <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isArch ? 'bg-stone-800 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-[#1A1715]/85 text-white')}">
                   ${isArch ? (st === 'reserved' ? '已保留' : '已售出') : escapeHtml(s.brand || 'Unknown')}
                 </span>
@@ -132,7 +133,7 @@
               <div class="p-3.5 space-y-1.5">
                 <div class="flex items-baseline justify-between gap-2">
                   <span class="text-[11px] text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
-                  <span class="font-bold text-base ${isArch ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}</span>
+                  <span class="font-bold text-base ${isArch ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}${Number(s.shipping_hkd) > 0 && !isArch ? `<span class="text-[10px] font-normal text-[#7A7269]"> (+$${escapeHtml(s.shipping_hkd)})</span>` : ''}</span>
                 </div>
                 <h3 class="text-xs sm:text-sm font-medium leading-snug line-clamp-2">${escapeHtml(s.title)}</h3>
                 ${isArch ? `
@@ -146,10 +147,10 @@
             <div class="p-3.5 pt-0 space-y-1.5">
               <a href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="block w-full py-2 rounded-xl bg-[#1A1715] text-white text-center text-xs font-semibold">直達賣家原 Post →</a>
               ${isArch
-                ? `<button data-set-status="${escapeHtml(s.id)}:on_sale" class="w-full py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-[11px] font-semibold">↩ 還原為放緊盤</button>`
+                ? `<button data-status-id="${escapeHtml(s.id)}" data-status-val="on_sale" class="w-full py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-[11px] font-semibold">↩ 還原為放緊盤</button>`
                 : `<div class="grid grid-cols-2 gap-1.5">
-                    <button data-set-status="${escapeHtml(s.id)}:sold" class="py-1.5 rounded-lg border border-stone-300 text-stone-700 text-[11px]">標記已售</button>
-                    <button data-set-status="${escapeHtml(s.id)}:reserved" class="py-1.5 rounded-lg border border-amber-300 text-amber-900 text-[11px]">已保留</button>
+                    <button data-status-id="${escapeHtml(s.id)}" data-status-val="sold" class="py-1.5 rounded-lg border border-stone-300 text-stone-700 text-[11px]">標記已售</button>
+                    <button data-status-id="${escapeHtml(s.id)}" data-status-val="reserved" class="py-1.5 rounded-lg border border-amber-300 text-amber-900 text-[11px]">已保留</button>
                   </div>`
               }
             </div>
@@ -159,6 +160,8 @@
     }
 
     async function loadData() {
+      const btn = document.getElementById('refreshBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '載入中...'; }
       const banner = document.getElementById('alertBanner');
       banner.classList.add('hidden');
       try {
@@ -167,23 +170,27 @@
         const data = await res.json();
         allItems = Array.isArray(data.items) ? data.items : [];
         const meta = data.meta || {};
-        const dt = meta.updated_at ? new Date(meta.updated_at).toLocaleString('zh-HK', { hour12: false }) : '尚未更新';
+        const dt = meta.updated_at ? new Date(meta.updated_at).toLocaleString('zh-HK', { hour12: false, timeZone: 'Asia/Hong_Kong' }) + ' HKT' : '尚未更新';
         document.getElementById('updatedAtText').textContent = `上次自動更新：${dt}`;
         if (meta.circuit_broken) {
-          banner.textContent = '上次雲端抓取遇到平台限流，已自動啟用熔斷保護並保留舊快取資料。';
+          const reason = Array.isArray(meta.errors) && meta.errors.length ? `（原因：${meta.errors[0]}）` : '';
+          banner.textContent = `上次雲端抓取遇到平台限流或規則阻擋，已自動啟用熔斷保護並保留舊快取資料。${reason}`;
           banner.classList.remove('hidden');
         }
         render();
       } catch (err) {
         banner.textContent = `讀取 latest listings 失敗：${err.message}`;
         banner.classList.remove('hidden');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '重新載入'; }
       }
     }
 
     document.getElementById('grid').addEventListener('click', e => {
-      const stBtn = e.target.closest('[data-set-status]');
+      const stBtn = e.target.closest('[data-status-id]');
       if (stBtn) {
-        const [id, st] = stBtn.dataset.setStatus.split(':');
+        const id = stBtn.dataset.statusId;
+        const st = stBtn.dataset.statusVal;
         overrides[id] = { ...(overrides[id] || {}), sale_status: st };
         saveOverrides();
         render();
@@ -196,6 +203,9 @@
         if (inp) {
           overrides[id] = { ...(overrides[id] || {}), note: inp.value.trim().slice(0, 300) };
           saveOverrides();
+          const orig = noteBtn.textContent;
+          noteBtn.textContent = '已儲存 ✓';
+          setTimeout(() => { noteBtn.textContent = orig; }, 1500);
         }
       }
     });
