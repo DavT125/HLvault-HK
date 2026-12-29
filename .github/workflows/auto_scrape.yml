@@ -13,7 +13,7 @@ concurrency:
 jobs:
   scrape-and-update:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -37,6 +37,8 @@ jobs:
           GOOGLE_CSE_KEY: ${{ secrets.GOOGLE_CSE_KEY }}
           GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
           MAX_PRICE_HKD: '3000'
+          CAROUSELL_BATCH_SIZE: '3'
+          APIFY_INCLUDE_DETAILS: '1'
         run: python auto_update.py
 
       - name: Commit updated listings.json if changed
