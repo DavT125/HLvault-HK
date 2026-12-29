@@ -1,4 +1,4 @@
-# HLvault HK · 每 3 小時自動更新（GitHub Actions + GitHub Pages 手機版）
+# HLvault
 
 呢套檔案已經幫你砌好：
 - **每 3 小時自動喺雲端抓一次**（`.github/workflows/auto_scrape.yml`，`cron: '0 */3 * * *'`）
