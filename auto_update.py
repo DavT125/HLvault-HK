@@ -2,16 +2,25 @@ import asyncio
 import json
 import logging
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scraper import run_all_scrapers
+from scraper import canonicalize_listing_url, run_all_scrapers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("hlvault.auto_update")
 
 DATA_FILE = Path(__file__).parent / "docs" / "data" / "listings.json"
 MAX_PRICE_HKD = int(os.getenv("MAX_PRICE_HKD", "3000"))
+
+SOURCE_AUTHORITY = {
+    "detail_page_verified": 4,
+    "shopify_inventory": 4,
+    "apify_api": 3,
+    "search_index": 2,
+    "cached_unverified": 1,
+}
 
 
 def now_iso() -> str:
@@ -20,10 +29,14 @@ def now_iso() -> str:
 
 def _safe_price(item: dict) -> float:
     val = item.get("total_hkd")
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
         return float(val)
     p = item.get("price_hkd")
-    return float(p) if isinstance(p, (int, float)) and not isinstance(p, bool) else 999999.0
+    return float(p) if isinstance(p, (int, float)) and not isinstance(p, bool) and p > 0 else 999999.0
+
+
+def _authority(source_name: str | None) -> int:
+    return SOURCE_AUTHORITY.get(str(source_name or ""), 0)
 
 
 def load_existing() -> dict:
@@ -46,18 +59,38 @@ def _status_rank(status: str) -> int:
     return 2
 
 
+def atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".listings_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
 async def main() -> None:
     existing = load_existing()
     existing_meta = existing.get("meta") if isinstance(existing.get("meta"), dict) else {}
     existing_items = existing.get("items") if isinstance(existing.get("items"), list) else []
-    by_url = {it["listing_url"]: it for it in existing_items if isinstance(it, dict) and it.get("listing_url")}
+
+    by_url: dict[str, dict] = {}
+    for it in existing_items:
+        if isinstance(it, dict) and it.get("listing_url"):
+            canon = canonicalize_listing_url(it["listing_url"]) or it["listing_url"]
+            by_url[canon] = it
 
     try:
         prev_cursor = int(existing_meta.get("carousell_cursor", 0))
     except (TypeError, ValueError):
         prev_cursor = 0
 
-    batch_size = int(os.getenv("CAROUSELL_BATCH_SIZE", "2"))
+    batch_size = int(os.getenv("CAROUSELL_BATCH_SIZE", "1"))
     result = await run_all_scrapers(
         max_price=MAX_PRICE_HKD,
         carousell_cursor=prev_cursor,
@@ -70,14 +103,21 @@ async def main() -> None:
     new_count = 0
 
     for it in scraped:
-        url = it.get("listing_url")
-        if not url:
+        raw_url = it.get("listing_url")
+        if not raw_url:
             continue
+        url = canonicalize_listing_url(raw_url) or raw_url
+        it["listing_url"] = url
         prev = by_url.get(url)
         if prev:
-            prev["price_hkd"] = it["price_hkd"]
-            prev["shipping_hkd"] = it.get("shipping_hkd", prev.get("shipping_hkd", 0))
-            prev["total_hkd"] = it["total_hkd"]
+            # Never clobber a known real price with a priceles search stub (price_hkd == 0)
+            in_price = int(it.get("price_hkd") or 0)
+            prev_price = int(prev.get("price_hkd") or 0)
+            if in_price > 0 or prev_price <= 0:
+                prev["price_hkd"] = in_price
+                prev["shipping_hkd"] = it.get("shipping_hkd", prev.get("shipping_hkd", 0))
+                prev["total_hkd"] = it.get("total_hkd")
+
             prev["last_seen_at"] = ts
             prev["missed_runs"] = 0
             for field in (
@@ -90,20 +130,41 @@ async def main() -> None:
                 "is_suspect",
                 "confidence",
                 "check_point",
-                "status_source",
+                "is_hidden_in_desc",
             ):
-                if it.get(field) not in (None, "", []):
-                    prev[field] = it[field]
+                val = it.get(field)
+                if field in ("is_suspect", "is_hidden_in_desc"):
+                    if isinstance(val, bool):
+                        prev[field] = val
+                elif val not in (None, "", []):
+                    prev[field] = val
+
+            # Authority-ranked status update: only overwrite status_source/status_reason if authority >= prev
+            prev_st = prev.get("sale_status") or "unknown"
             new_st = it.get("sale_status") or "unknown"
-            if new_st in ("sold", "reserved"):
+            in_auth = _authority(it.get("status_source"))
+            prev_auth = _authority(prev.get("status_source"))
+
+            should_update_status = False
+            if new_st in ("sold", "reserved") and (in_auth >= prev_auth or prev_st == "unknown"):
+                should_update_status = True
+            elif new_st == "on_sale" and in_auth >= prev_auth:
+                should_update_status = True
+            elif new_st == "unknown" and prev_st not in ("on_sale", "sold", "reserved"):
+                should_update_status = True
+
+            if should_update_status:
                 prev["sale_status"] = new_st
-                if not prev.get("sold_at"):
-                    prev["sold_at"] = ts
-            elif new_st == "on_sale":
-                prev["sale_status"] = "on_sale"
-                prev["sold_at"] = None
-            elif prev.get("sale_status") not in ("on_sale", "sold", "reserved"):
-                prev["sale_status"] = "unknown"
+                if it.get("status_source"):
+                    prev["status_source"] = it["status_source"]
+                if it.get("status_reason"):
+                    prev["status_reason"] = it["status_reason"]
+                if new_st in ("sold", "reserved"):
+                    if not prev.get("sold_at"):
+                        prev["sold_at"] = ts
+                elif new_st == "on_sale":
+                    prev["sold_at"] = None
+
             updated_count += 1
         else:
             it["fetched_at"] = ts
@@ -113,9 +174,9 @@ async def main() -> None:
             by_url[url] = it
             new_count += 1
 
-    # Only mark missed HULA HK listings using ALL parsed EU40-42 URLs (ignoring max_price filter)
+    # Only mark missed HULA HK listings on a COMPLETE scan (status == "ok", never "partial" or "error")
     hula_st = source_status.get("HULA HK") or {}
-    hula_seen_urls = set(result.get("hula_seen_urls") or [])
+    hula_seen_urls = {canonicalize_listing_url(u) or u for u in (result.get("hula_seen_urls") or [])}
     if hula_st.get("status") == "ok" and hula_seen_urls:
         for url, item in by_url.items():
             if item.get("source") == "HULA HK" and url not in hula_seen_urls and (item.get("sale_status") or "on_sale") == "on_sale":
@@ -123,11 +184,12 @@ async def main() -> None:
                 item["missed_runs"] = missed
                 if missed >= 3:
                     item["sale_status"] = "sold"
+                    item["status_reason"] = "missed_in_feed"
                     item["sold_at"] = item.get("sold_at") or ts
 
-    # Keep previous updated_at on failed runs with zero scraped items so cooldown isn't burned
-    is_failed_empty = bool(result.get("circuit_broken")) and not scraped and bool(existing_items)
-    effective_updated_at = existing_meta.get("updated_at", ts) if is_failed_empty else ts
+    # Keep previous updated_at when nothing was fetched/changed so cooldown isn't burned
+    no_changes = (len(scraped) == 0 and new_count == 0 and updated_count == 0 and bool(existing_items))
+    effective_updated_at = existing_meta.get("updated_at", ts) if no_changes else ts
 
     merged = sorted(
         by_url.values(),
@@ -139,7 +201,7 @@ async def main() -> None:
 
     payload = {
         "meta": {
-            "version": "v0.4",
+            "version": "v0.5",
             "updated_at": effective_updated_at,
             "max_price_hkd": MAX_PRICE_HKD,
             "fetched_this_run": len(scraped),
@@ -157,15 +219,15 @@ async def main() -> None:
         "items": merged,
     }
 
-    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    DATA_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(DATA_FILE, payload)
     logger.info(
-        "Saved %d items (%d on_sale, %d sold, %d unknown, %d new, source_status=%s)",
+        "Saved %d items (%d on_sale, %d sold, %d unknown, %d new, %d updated, source_status=%s)",
         len(merged),
         on_sale_count,
         sold_count,
         unknown_count,
         new_count,
+        updated_count,
         source_status,
     )
 

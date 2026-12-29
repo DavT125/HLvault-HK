@@ -1,5 +1,5 @@
 """
-Search-index fetcher for HLvault HK (v0.4).
+Search-index fetcher for HLvault HK (v0.5).
 Discovers public Carousell HK single-post listings (`site:carousell.com.hk/p/`)
 through search APIs (Serper.dev, SerpApi, or Google Custom Search JSON API)
 without connecting directly from GitHub Actions IPs to Carousell HK.
@@ -21,41 +21,34 @@ DEFAULT_SHIPPING_HKD = 30
 ALLOWED_CH_HOSTS = {"www.carousell.com.hk", "carousell.com.hk"}
 
 DEFAULT_QUERIES = [
-    'site:carousell.com.hk/p/ "Roger Vivier" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Christian Louboutin" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Valentino" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Jimmy Choo" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Miu Miu" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Sergio Rossi" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Rene Caovilla" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Salvatore Ferragamo" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Manolo Blahnik" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Gianvito Rossi" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ "Aquazzura" (40 OR 41) heels',
-    'site:carousell.com.hk/p/ ("Chanel" OR "Dior" OR "YSL") (40 OR 41) heels',
-    'site:carousell.com.hk/p/ ("Prada" OR "Gucci" OR "Bottega Veneta") (40 OR 41) heels',
-    'site:carousell.com.hk/p/ ("RV" OR "JC" OR "CL" OR "SR" OR "RC" OR "SF") (40 OR 41) 高跟鞋',
+    'site:carousell.com.hk/p/ "Roger Vivier" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Christian Louboutin" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Valentino" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Jimmy Choo" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Miu Miu" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Sergio Rossi" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Rene Caovilla" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Salvatore Ferragamo" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Manolo Blahnik" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Gianvito Rossi" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ "Aquazzura" (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ ("Chanel" OR "Dior" OR "YSL") (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ ("Prada" OR "Gucci" OR "Bottega Veneta") (40 OR 41 OR 42) heels',
+    'site:carousell.com.hk/p/ ("RV" OR "JC" OR "CL" OR "SR" OR "RC" OR "SF") (40 OR 41 OR 42) 高跟鞋',
 ]
 
-# Anchor to HKD / bare '$' while excluding US$, NT$, SG$, AU$, CA$, NZ$, TW$
-PRICE_RE = re.compile(
-    r"(?<!US)(?<!NT)(?<!SG)(?<!AU)(?<!CA)(?<!NZ)(?<!TW)(?:HK\$|HKD\s*|\$\s*)([\d,]+(?:\.\d+)?)",
-    re.IGNORECASE,
-)
-NOISE_BRAND_RE = re.compile(
-    r"(?:\bcl\s+style\b|\bcharles\s*&?\s*keith\b|\bzara\b|\boriental\s+traffic\b|\bstaccato\b)",
-    re.IGNORECASE,
-)
 REVIEW_NUM_RE = re.compile(r"\b\d{1,4}\s*(?:評價|reviews?|讚好|likes?)\b", re.IGNORECASE)
-
 ORIGINAL_PRICE_CTX_RE = re.compile(r"(?:原價|original|retail|rrp)(?:\s*price)?\s*[:：]?\s*$", re.IGNORECASE)
+NON_HKD_CURRENCY_RE = re.compile(r"(?:US|SG|NT|AU|CA|NZ|TW|RM|USD|SGD|NTD|AUD|CAD|EUR|GBP|£|€)", re.IGNORECASE)
 
 
 def _extract_price(text: str) -> int:
+    from scraper import HKD_PRICE_RE
+
     s = text or ""
     non_original: List[int] = []
     all_valid: List[int] = []
-    for m in PRICE_RE.finditer(s):
+    for m in HKD_PRICE_RE.finditer(s):
         try:
             val = int(round(float(m.group(1).replace(",", ""))))
         except ValueError:
@@ -63,7 +56,7 @@ def _extract_price(text: str) -> int:
         if val < 50:
             continue
         all_valid.append(val)
-        prefix = s[max(0, m.start() - 18) : m.start()]
+        prefix = s[max(0, m.start() - 18):m.start()]
         if not ORIGINAL_PRICE_CTX_RE.search(prefix):
             non_original.append(val)
     if non_original:
@@ -77,11 +70,12 @@ def _result_to_item(
     snippet: str,
     image_url: str = "",
 ) -> Dict[str, Any] | None:
-    from scraper import detect_sale_status, deterministic_id, sanitize_http_url
+    from scraper import NOISE_BRAND_RE, canonicalize_listing_url, detect_sale_status, deterministic_id, sanitize_http_url
 
     href = sanitize_http_url(link, allowed_hosts=ALLOWED_CH_HOSTS)
     if not href or "/p/" not in href:
         return None
+    href = canonicalize_listing_url(href) or href
     text_all = f"{title} | {snippet}"
     if NOISE_BRAND_RE.search(text_all):
         return None
@@ -94,7 +88,14 @@ def _result_to_item(
     img_clean = sanitize_http_url(image_url, strip_query=False) if image_url else ""
     shipping_val = DEFAULT_SHIPPING_HKD if price_hkd > 0 else 0
     total_val = (price_hkd + shipping_val) if price_hkd > 0 else None
-    status_reason = "sold_marker" if sale_status == "sold" else ("reserved_marker" if sale_status == "reserved" else "search_snippet_only")
+    if sale_status == "sold":
+        status_reason = "sold_marker"
+    elif sale_status == "reserved":
+        status_reason = "reserved_marker"
+    elif sale_status == "on_sale":
+        status_reason = "active_marker"
+    else:
+        status_reason = "search_snippet_only"
 
     return {
         "id": deterministic_id("cs", href),
@@ -114,7 +115,6 @@ def _result_to_item(
         "description": snippet.strip(),
         "eu_sizes": sz["eu_sizes"],
         "is_hidden_in_desc": sz["is_hidden_in_desc"],
-        "review_status": "pending",
         "sale_status": sale_status,
         "status_source": "search_index",
     }
@@ -156,7 +156,9 @@ async def _fetch_serpapi(client: httpx.AsyncClient, api_key: str, query: str) ->
         detected = (rich.get("top") or {}).get("detected_extensions") or {}
         if detected.get("price") is not None:
             raw_p = str(detected["price"]).strip()
-            rich_price = f" HK${raw_p}" if raw_p and raw_p[0].isdigit() else f" {raw_p}"
+            currency_str = str(detected.get("currency") or "").strip()
+            if not NON_HKD_CURRENCY_RE.search(f"{currency_str} {raw_p}"):
+                rich_price = f" HK${raw_p}" if raw_p and raw_p[0].isdigit() else f" {raw_p}"
         it = _result_to_item(
             row.get("title", ""),
             row.get("link", ""),
@@ -197,7 +199,7 @@ async def fetch_via_search_index(
     cursor: int = 0,
     batch_size: int = 4,
 ) -> Dict[str, Any]:
-    from scraper import redact_error
+    from scraper import canonicalize_listing_url, redact_error
 
     target_sizes = target_sizes or ["40", "40.5", "41", "41.5", "42"]
     serper_key = os.getenv("SERPER_API_KEY", "").strip()
@@ -205,7 +207,15 @@ async def fetch_via_search_index(
     google_key = os.getenv("GOOGLE_CSE_KEY", "").strip()
     google_cx = os.getenv("GOOGLE_CSE_CX", "").strip()
 
-    if not serper_key and not serpapi_key and not (google_key and google_cx):
+    providers: List[tuple[str, Any]] = []
+    if serper_key:
+        providers.append(("serper", lambda c, q: _fetch_serper(c, serper_key, q)))
+    if serpapi_key:
+        providers.append(("serpapi", lambda c, q: _fetch_serpapi(c, serpapi_key, q)))
+    if google_key and google_cx:
+        providers.append(("google_cse", lambda c, q: _fetch_google_cse(c, google_key, google_cx, q)))
+
+    if not providers:
         return {
             "items": [],
             "used": False,
@@ -214,7 +224,6 @@ async def fetch_via_search_index(
             "errors": [],
         }
 
-    provider = "serper" if serper_key else ("serpapi" if serpapi_key else "google_cse")
     n_q = len(DEFAULT_QUERIES)
     start = int(cursor) % n_q
     step = max(1, min(batch_size, n_q))
@@ -224,37 +233,49 @@ async def fetch_via_search_index(
     all_items: List[Dict[str, Any]] = []
     errors: List[str] = []
     seen = set()
+    active_provider = providers[0][0]
+    provider_idx = 0
 
     async with httpx.AsyncClient(timeout=20.0) as client:
         for q in selected_queries:
-            try:
-                if serper_key:
-                    batch = await _fetch_serper(client, serper_key, q)
-                elif serpapi_key:
-                    batch = await _fetch_serpapi(client, serpapi_key, q)
-                else:
-                    batch = await _fetch_google_cse(client, google_key, google_cx, q)
+            batch = None
+            while provider_idx < len(providers):
+                pname, pfn = providers[provider_idx]
+                active_provider = pname
+                try:
+                    batch = await pfn(client, q)
+                    break
+                except httpx.HTTPStatusError as e:
+                    errors.append(redact_error(e, pname))
+                    if e.response is not None and e.response.status_code in (401, 403, 429) and provider_idx + 1 < len(providers):
+                        provider_idx += 1
+                        continue
+                    break
+                except Exception as e:
+                    errors.append(redact_error(e, pname))
+                    break
 
-                for it in batch:
-                    if it["listing_url"] in seen:
-                        continue
-                    seen.add(it["listing_url"])
-                    if max_price and it["total_hkd"] is not None and it["total_hkd"] > max_price:
-                        continue
-                    if it["eu_sizes"] and not any(s in target_sizes for s in it["eu_sizes"]):
-                        continue
-                    all_items.append(it)
-            except Exception as e:
-                errors.append(redact_error(e, provider))
+            if not batch:
+                continue
+            for it in batch:
+                canon = canonicalize_listing_url(it["listing_url"])
+                if not canon or canon in seen:
+                    continue
+                seen.add(canon)
+                if max_price and it["total_hkd"] is not None and it["total_hkd"] > max_price:
+                    continue
+                if it["eu_sizes"] and not any(s in target_sizes for s in it["eu_sizes"]):
+                    continue
+                all_items.append(it)
 
-    if not all_items and len(errors) >= len(selected_queries):
+    if not all_items and errors:
         next_cursor = cursor
 
-    logger.info("Search index (%s) returned %d matching items", provider, len(all_items))
+    logger.info("Search index (%s) returned %d matching items", active_provider, len(all_items))
     return {
         "items": all_items,
         "used": True,
-        "provider": provider,
+        "provider": active_provider,
         "next_cursor": next_cursor,
         "errors": errors,
     }

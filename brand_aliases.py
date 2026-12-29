@@ -7,7 +7,7 @@ BRAND_ALIAS_DB = {
     "Christian Louboutin": {
         "short_forms": ["CL", "Loubi", "CLs"],
         "chinese_slang": ["紅底鞋", "紅底", "路鉑廷", "蘿蔔丁"],
-        "common_typos": ["Loubutin", "Loubouten", "Louboutine", "Christian Loubutin", "Chirstian Louboutin"],
+        "common_typos": ["Loubutin", "Loubouten", "Louboutine", "Chirstian Louboutin"],
         "visual_cues": ["紅底", "red sole", "lacquered red"],
         "check_point": "檢查鞋底 Made in Italy 刻印、紅漆光澤度及鞋內燙金字體。"
     },

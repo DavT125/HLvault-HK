@@ -18,7 +18,7 @@ logger = logging.getLogger("hlvault.scraper")
 
 ALLOWED_HOSTS = {"www.carousell.com.hk", "carousell.com.hk"}
 HULA_HOSTS = {"thehula.com", "www.thehula.com"}
-USER_AGENT = "HLvaultHK/4.0 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
+USER_AGENT = "HLvaultHK/5.0 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
 FX_USD_TO_HKD = 7.78
 FX_EUR_TO_HKD = 8.45
 DEFAULT_SHIPPING_HKD = 30
@@ -28,63 +28,86 @@ APIFY_CAROUSELL_ACTOR = "nimbryxo-studio~carousell-marketplace-listing-search-ac
 _robots_cache: Dict[str, RobotFileParser] = {}
 
 SOLD_MARKERS = re.compile(
-    r"(?:(?<!not\s)(?<!never\s)(?<!un)\bsold\b|(?<!not\s)(?<!never\s)\bsold\s*out\b|已售出|已售|已賣出|已賣|賣咗(?!未)|售罄|\bdelisted\b)",
+    r"(?:(?<!not\s)(?<!never\s)(?<!not\syet\s)(?<!never\sbeen\s)(?<!un)\bsold\b|"
+    r"(?<!not\s)(?<!never\s)(?<!not\syet\s)\bsold\s*out\b|"
+    r"(?<!未)已售出|(?<!未)已售|(?<!未)已賣出|(?<!未)已賣|(?<!未)賣咗(?!未)|(?<!未)售罄|\bdelisted\b)",
     re.IGNORECASE,
 )
 RESERVED_MARKERS = re.compile(
-    r"(?:(?<!not\s)(?<!un)\breserved\b|\bon\s*hold\b|已保留|已留貨|留貨中|預留中)",
+    r"(?:(?<!not\s)(?<!no\s)(?<!un)\breserved\b|\bon\s*hold\b|(?<!無)(?<!未)已保留|(?<!無)(?<!未)已留貨|留貨中|預留中)",
     re.IGNORECASE,
 )
 ACTIVE_MARKERS = re.compile(
     r"(?:\bin\s*stock\b|\bavailable\b|\bfor\s*sale\b|現貨|放售|賣緊|買家保障|make\s*offer)",
     re.IGNORECASE,
 )
+# Shared HKD price regex excluding US$, US $, S$, SG$, NT$, AU$, A$, CA$, C$, NZ$, TW$, RM
 HKD_PRICE_RE = re.compile(
-    r"(?<!US)(?<!NT)(?<!SG)(?<!AU)(?<!CA)(?<!NZ)(?<!TW)(?:HK\$|HKD\s*|\$\s*)([\d,]+(?:\.\d+)?)",
+    r"(?<![A-Za-z])(?<!US\s)(?<!NT\s)(?<!SG\s)(?<!AU\s)(?<!CA\s)(?<!NZ\s)(?<!TW\s)(?<!RM\s)(?<!S\s)(?<!A\s)(?<!C\s)(?:HK\$|HKD\s*|\$\s*)([\d,]+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+NOISE_BRAND_RE = re.compile(
+    r"(?:\bcl\s+style\b|\bcharles\s*&?\s*keith\b|\bzara\b|\boriental\s+traffic\b|\bstaccato\b)",
     re.IGNORECASE,
 )
 SECRET_SCRUB_RE = re.compile(r"([?&](?:token|api_key|key)=)[^&\s'\"]+|(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
 
+ACTIVE_BTN_RE = re.compile(r"\b(?:make\s*offer|buy\s*now|chat\s*to\s*buy)\b|立即購買|私訊賣家|出價", re.IGNORECASE)
+EXACT_BTN_LABEL_RE = re.compile(r"^(?:make\s*offer|chat|buy|buy\s*now|立即購買|出價)$", re.IGNORECASE)
 
-ACTIVE_BTN_RE = re.compile(r"\b(?:make\s*offer|chat|buy\s*now|buy)\b", re.IGNORECASE)
-DISABLED_BTN_ATTR_RE = re.compile(r"(?:disabled|aria-disabled\s*=\s*['\"]true['\"])", re.IGNORECASE)
+
+def _strip_non_visible_html(raw: str) -> BeautifulSoup:
+    soup = BeautifulSoup(raw, "html.parser")
+    for tag in soup.find_all(["script", "style", "noscript", "template"]):
+        tag.decompose()
+    return soup
+
+
+def _element_is_disabled(el) -> bool:
+    if el.has_attr("disabled"):
+        return True
+    aria = str(el.get("aria-disabled", "")).strip().lower()
+    if aria == "true":
+        return True
+    data_dis = str(el.get("data-disabled", "")).strip().lower()
+    if data_dis == "true":
+        return True
+    classes = {c.strip().lower() for c in (el.get("class") or [])}
+    return bool(classes & {"disabled", "is-disabled", "btn-disabled"})
 
 
 def detect_status_from_action_buttons(html_or_text: str, title: str = "") -> tuple[str, str]:
     """
     Determines listing availability using Carousell HK's action buttons rule:
+    - Strips <script>/<style>/<noscript>/<template> before checking markers
     - Enabled Make Offer / Chat / Buy button -> ("on_sale", "action_buttons_active")
     - Explicit Sold / 已售 / 已售出 marker, or disabled/dimmed action buttons -> ("sold", ...)
     - Reserved / 已保留 marker -> ("reserved", "reserved_marker")
     - Otherwise -> ("unknown", "buttons_not_found")
     """
     raw = html_or_text or ""
-    low_check = f"{title} | {raw[:2000]}"
-    if SOLD_MARKERS.search(low_check):
+    is_html = "<" in raw and ">" in raw
+    soup = _strip_non_visible_html(raw) if is_html else None
+    visible_text = soup.get_text(" ", strip=True) if soup else raw
+
+    check_text = f"{title} | {visible_text[:2000]}"
+    if SOLD_MARKERS.search(check_text):
         return "sold", "sold_marker"
-    if RESERVED_MARKERS.search(low_check):
+    if RESERVED_MARKERS.search(check_text):
         return "reserved", "reserved_marker"
 
-    # If HTML is supplied, inspect <button> / <a> elements for active vs disabled state
-    if "<button" in raw.lower() or "<a " in raw.lower():
-        soup = BeautifulSoup(raw, "html.parser")
+    if soup:
         saw_btn = False
         saw_active = False
         saw_disabled = False
         for el in soup.find_all(["button", "a"]):
             txt = el.get_text(" ", strip=True)
-            if not txt or not ACTIVE_BTN_RE.search(txt):
+            if not txt:
+                continue
+            if not (EXACT_BTN_LABEL_RE.match(txt) or ACTIVE_BTN_RE.search(txt)):
                 continue
             saw_btn = True
-            attrs_str = " ".join(f"{k}={v}" for k, v in (el.attrs or {}).items())
-            classes = " ".join(el.get("class") or []).lower()
-            is_dimmed = bool(
-                el.has_attr("disabled")
-                or str(el.get("aria-disabled", "")).lower() == "true"
-                or DISABLED_BTN_ATTR_RE.search(attrs_str)
-                or "disabled" in classes
-            )
-            if is_dimmed:
+            if _element_is_disabled(el):
                 saw_disabled = True
             else:
                 saw_active = True
@@ -93,8 +116,8 @@ def detect_status_from_action_buttons(html_or_text: str, title: str = "") -> tup
         if saw_btn and saw_disabled:
             return "sold", "action_buttons_disabled"
 
-    # Plain-text fallback (e.g., extracted page text from a reader/API)
-    if ACTIVE_BTN_RE.search(raw):
+    # Plain-text fallback requires explicit button-like phrases (never bare 'chat' or 'buy' prose)
+    if ACTIVE_BTN_RE.search(visible_text):
         return "on_sale", "action_buttons_active"
     return "unknown", "buttons_not_found"
 
@@ -124,8 +147,11 @@ def redact_error(err: Exception, label: str) -> str:
     """Formats HTTP/network exceptions safely without leaking API tokens or query keys."""
     if isinstance(err, httpx.HTTPStatusError) and err.response is not None:
         return f"{label}: HTTP {err.response.status_code}"
-    msg = SECRET_SCRUB_RE.sub(lambda m: (m.group(1) or m.group(2)) + "[REDACTED]", str(err))
-    return f"{label}: {msg[:180]}"
+    raw_msg = str(err).strip()
+    if not raw_msg:
+        return f"{label}: {type(err).__name__}"
+    msg = SECRET_SCRUB_RE.sub(lambda m: (m.group(1) or m.group(2)) + "[REDACTED]", raw_msg)
+    return f"{label}: {type(err).__name__} ({msg[:160]})"
 
 
 def detect_sale_status(text_all: str, title: str = "", allow_unknown: bool = False) -> str:
@@ -163,8 +189,22 @@ def sanitize_http_url(raw: str, base: str = "", allowed_hosts: set | None = None
     return joined
 
 
+def canonicalize_listing_url(raw: str) -> str:
+    """Normalizes URL for deduplication/merging (https, www host for Carousell HK, no query/trailing slash)."""
+    clean = sanitize_http_url(raw, strip_query=True)
+    if not clean:
+        return ""
+    p = urlparse(clean)
+    host = (p.hostname or "").lower()
+    if host == "carousell.com.hk":
+        host = "www.carousell.com.hk"
+    path = p.path.rstrip("/") if p.path != "/" else "/"
+    return urlunparse(("https", host, path, "", "", ""))
+
+
 def deterministic_id(prefix: str, url: str) -> str:
-    return f"{prefix}-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    canon = canonicalize_listing_url(url) or url
+    return f"{prefix}-" + hashlib.sha256(canon.encode("utf-8")).hexdigest()[:12]
 
 
 def parse_price_hkd(text: str, currency: str = "HKD", min_hkd: int = 0) -> int:
@@ -211,11 +251,17 @@ async def is_allowed_by_robots(target_url: str) -> bool:
     return rp.can_fetch(USER_AGENT, target_url)
 
 
+def _variant_size_text(v: Dict[str, Any]) -> str:
+    parts = [v.get("title"), v.get("option1"), v.get("option2"), v.get("option3")]
+    return " ".join(str(p).strip() for p in parts if p and str(p).strip().lower() != "default title")
+
+
 def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[str, Any] | None:
     """
     Parses a single product dict from HULA HK's public Shopify JSON feed
     (/collections/shoes/products.json).
-    Automatically marks sale_status from variants[].available.
+    Matches target EU sizes at the variant level first so price and availability
+    reflect EU 40–42 variants rather than unrelated sizes.
     """
     handle = (prod.get("handle") or "").strip()
     title = (prod.get("title") or "").strip()
@@ -225,30 +271,59 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
     if not listing_url:
         return None
 
-    variants = prod.get("variants") or []
-    first_var = variants[0] if variants else {}
-    price_hkd = parse_price_hkd(str(first_var.get("price") or "0"), min_hkd=50)
-    if price_hkd <= 0:
-        return None
-
-    any_available = any(bool(v.get("available")) for v in variants) if variants else False
-    sale_status = "on_sale" if any_available else "sold"
-
     full_body = BeautifulSoup(prod.get("body_html") or "", "html.parser").get_text(" ", strip=True)
     vendor = (prod.get("vendor") or "").strip()
     tags = prod.get("tags") or []
     tags_text = " ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
     full_desc = " | ".join(p for p in [vendor, tags_text, full_body] if p)
 
-    sz = extract_sizes(None, title, full_desc)
-    if sz["eu_sizes"] and not any(s in target_sizes for s in sz["eu_sizes"]):
+    variants = [v for v in (prod.get("variants") or []) if isinstance(v, dict)]
+    matched_variants: List[Dict[str, Any]] = []
+    matched_eu_sizes: List[str] = []
+    any_variant_has_size = False
+
+    for v in variants:
+        vt = _variant_size_text(v)
+        if not vt:
+            continue
+        vsz = extract_sizes(vt, "", "")
+        if vsz["eu_sizes"]:
+            any_variant_has_size = True
+            hits = [s for s in vsz["eu_sizes"] if s in target_sizes]
+            if hits:
+                matched_variants.append(v)
+                for h in hits:
+                    if h not in matched_eu_sizes:
+                        matched_eu_sizes.append(h)
+
+    if any_variant_has_size and not matched_variants:
         return None
-    if not sz["eu_sizes"]:
-        size_hint = re.search(r"EU\s*(40|40\.5|41|41\.5|42)", f"{title} {full_desc}", re.IGNORECASE)
-        if size_hint:
-            sz["eu_sizes"] = [size_hint.group(1)]
-        else:
+
+    is_hidden_in_desc = False
+    if matched_variants:
+        eval_vars = matched_variants
+        final_sizes = sorted(matched_eu_sizes, key=lambda s: float(s))
+    else:
+        sz = extract_sizes(None, title, full_desc)
+        if sz["eu_sizes"] and not any(s in target_sizes for s in sz["eu_sizes"]):
             return None
+        if not sz["eu_sizes"]:
+            size_hint = re.search(r"EU\s*(40\.5|41\.5|40|41|42)(?!\d|\.\d)", f"{title} {full_desc}", re.IGNORECASE)
+            if size_hint:
+                sz["eu_sizes"] = [size_hint.group(1)]
+                sz["is_hidden_in_desc"] = True
+            else:
+                return None
+        eval_vars = variants
+        final_sizes = sz["eu_sizes"]
+        is_hidden_in_desc = sz["is_hidden_in_desc"]
+
+    prices = [parse_price_hkd(str(v.get("price") or "0"), min_hkd=50) for v in eval_vars]
+    valid_prices = [p for p in prices if p > 0]
+    if not valid_prices:
+        return None
+    price_hkd = min(valid_prices)
+    sale_status = "on_sale" if any(bool(v.get("available")) for v in eval_vars) else "sold"
 
     images = prod.get("images") or []
     img_raw = images[0].get("src", "") if images else ""
@@ -272,9 +347,8 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
         "image_url": img_url,
         "listing_url": listing_url,
         "description": full_desc[:280],
-        "eu_sizes": sz["eu_sizes"],
-        "is_hidden_in_desc": sz["is_hidden_in_desc"],
-        "review_status": "pending",
+        "eu_sizes": final_sizes,
+        "is_hidden_in_desc": is_hidden_in_desc,
         "sale_status": sale_status,
         "status_source": "shopify_inventory",
         "status_reason": "shopify_inventory",
@@ -290,6 +364,7 @@ async def fetch_hula_hk(max_price: int = 3000, target_sizes: List[str] | None = 
     items: List[Dict[str, Any]] = []
     seen_all_urls: List[str] = []
     errors: List[str] = []
+    hit_page_cap = False
     async with httpx.AsyncClient(timeout=20.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
         for page_num in range(1, 5):
             try:
@@ -312,15 +387,26 @@ async def fetch_hula_hk(max_price: int = 3000, target_sizes: List[str] | None = 
                     items.append(parsed)
                 if len(prods) < 250:
                     break
+                if page_num == 4:
+                    hit_page_cap = True
                 await asyncio.sleep(random.uniform(0.6, 1.2))
             except Exception as e:
                 errors.append(redact_error(e, f"page {page_num}"))
                 break
 
+    if errors and items:
+        status = "partial"
+    elif errors:
+        status = "error"
+    elif hit_page_cap:
+        status = "partial"
+    else:
+        status = "ok"
+
     return {
         "items": items,
         "seen_urls": seen_all_urls,
-        "status": "ok" if items or not errors else "error",
+        "status": status,
         "error": "; ".join(errors),
     }
 
@@ -337,6 +423,9 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
     title = str(row.get("title") or row.get("name") or "").strip()
     if not title:
         return None
+    desc = str(row.get("description") or row.get("condition") or "").strip()
+    if NOISE_BRAND_RE.search(f"{title} | {desc}"):
+        return None
 
     raw_price = row.get("price") if row.get("price") is not None else (
         row.get("priceNumeric") if row.get("priceNumeric") is not None else row.get("price_hkd")
@@ -350,30 +439,33 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
     if price_hkd < 50:
         return None
 
-    desc = str(row.get("description") or row.get("condition") or "").strip()
     seller_raw = row.get("sellerUsername") or row.get("seller") or ""
     if isinstance(seller_raw, dict):
         seller = str(seller_raw.get("username") or seller_raw.get("name") or "").strip()
     else:
         seller = str(seller_raw).strip()
 
-    status_raw = str(row.get("status") or "").strip().lower()
+    status_raw = str(row.get("status") or row.get("availability") or "").strip().lower()
     btn_html = str(row.get("detailHtml") or row.get("actionsHtml") or "")
-    status_reason = "apify_status"
-    if status_raw in ("sold", "delisted", "unavailable", "sold_out"):
+    text_for_markers = f"{title} | {desc}"
+    is_sold_bool = bool(row.get("isSold") is True or row.get("sold") is True or row.get("isAvailable") is False)
+    is_reserved_bool = bool(row.get("isReserved") is True or row.get("reserved") is True)
+
+    # Check explicit sold/reserved booleans AND text markers BEFORE trusting isAvailable: true
+    if is_sold_bool or status_raw in ("sold", "delisted", "unavailable", "sold_out", "out_of_stock") or SOLD_MARKERS.search(text_for_markers):
         sale_status = "sold"
-        status_reason = "sold_marker"
-    elif status_raw in ("reserved", "on_hold", "hold"):
+        status_reason = "sold_marker" if SOLD_MARKERS.search(text_for_markers) else "apify_status"
+    elif is_reserved_bool or status_raw in ("reserved", "on_hold", "hold") or RESERVED_MARKERS.search(text_for_markers):
         sale_status = "reserved"
-        status_reason = "reserved_marker"
-    elif status_raw in ("active", "live", "available"):
-        sale_status = "on_sale"
-        status_reason = "action_buttons_active"
+        status_reason = "reserved_marker" if RESERVED_MARKERS.search(text_for_markers) else "apify_status"
     elif btn_html:
         sale_status, status_reason = detect_status_from_action_buttons(btn_html, title)
+    elif row.get("isAvailable") is True or status_raw in ("active", "live", "available", "in_stock"):
+        sale_status = "on_sale"
+        status_reason = "apify_status"
     else:
         sale_status = detect_sale_status(desc, title, allow_unknown=True)
-        status_reason = "sold_marker" if sale_status == "sold" else ("reserved_marker" if sale_status == "reserved" else "search_snippet_only")
+        status_reason = "active_marker" if sale_status == "on_sale" else "search_snippet_only"
 
     images = row.get("images") or row.get("photos") or []
     img_raw = ""
@@ -408,7 +500,6 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
         "description": summary_desc,
         "eu_sizes": sz["eu_sizes"],
         "is_hidden_in_desc": sz["is_hidden_in_desc"],
-        "review_status": "pending",
         "sale_status": sale_status,
         "status_source": "apify_api",
         "status_reason": status_reason,
@@ -419,7 +510,7 @@ async def fetch_carousell_via_apify(
     max_price: int = 3000,
     target_sizes: List[str] | None = None,
     cursor: int = 0,
-    batch_size: int = 2,
+    batch_size: int = 1,
 ) -> Dict[str, Any]:
     token = os.getenv("APIFY_TOKEN", "").strip()
     if not token:
@@ -433,18 +524,20 @@ async def fetch_carousell_via_apify(
     next_cursor = (start + step) % n_q
 
     endpoint = f"https://api.apify.com/v2/actors/{APIFY_CAROUSELL_ACTOR}/run-sync-get-dataset-items"
+    include_details = os.getenv("APIFY_INCLUDE_DETAILS", "0").strip() == "1"
     payload = {
         "mode": "search",
         "country": "hong_kong",
         "queries": queries,
         "sortBy": "recent",
         "priceMax": max_price,
-        "maxItems": 30,
-        "includeDetails": True,
-        "maxDetailItems": 20,
+        "maxItems": 20,
+        "includeDetails": include_details,
     }
+    if include_details:
+        payload["maxDetailItems"] = 10
     try:
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        async with httpx.AsyncClient(timeout=180.0) as client:
             res = await client.post(
                 endpoint,
                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
@@ -457,21 +550,28 @@ async def fetch_carousell_via_apify(
 
         items: List[Dict[str, Any]] = []
         seen = set()
+        raw_count = len(rows)
         for row in rows:
             if not isinstance(row, dict):
                 continue
             parsed = parse_apify_carousell_item(row, target_sizes)
-            if not parsed or parsed["listing_url"] in seen:
+            if not parsed:
                 continue
-            seen.add(parsed["listing_url"])
+            canon = canonicalize_listing_url(parsed["listing_url"])
+            if canon in seen:
+                continue
+            seen.add(canon)
             if max_price and parsed["total_hkd"] > max_price:
                 continue
             items.append(parsed)
+        diag_err = ""
+        if raw_count > 0 and not items:
+            diag_err = f"Apify returned {raw_count} rows, 0 matched size/price/schema filters"
         return {
             "items": items,
             "used": True,
             "status": "ok" if items else "empty",
-            "error": "",
+            "error": diag_err,
             "queried": ", ".join(queries),
             "next_cursor": next_cursor,
         }
@@ -483,7 +583,7 @@ async def run_all_scrapers(
     max_price: int = 3000,
     target_sizes: List[str] | None = None,
     carousell_cursor: int = 0,
-    carousell_batch_size: int = 2,
+    carousell_batch_size: int = 1,
 ) -> Dict[str, Any]:
     from search_fallback import fetch_via_search_index
 
@@ -496,8 +596,9 @@ async def run_all_scrapers(
     # 1. HULA HK (free public Shopify JSON feed)
     hula_res = await fetch_hula_hk(max_price=max_price, target_sizes=target_sizes)
     for it in hula_res["items"]:
-        if it["listing_url"] not in seen_urls:
-            seen_urls.add(it["listing_url"])
+        canon = canonicalize_listing_url(it["listing_url"])
+        if canon and canon not in seen_urls:
+            seen_urls.add(canon)
             all_items.append(it)
     source_status["HULA HK"] = {
         "status": hula_res["status"],
@@ -518,8 +619,9 @@ async def run_all_scrapers(
     if apify_res["used"]:
         next_cursor = apify_res["next_cursor"]
         for it in apify_res["items"]:
-            if it["listing_url"] not in seen_urls:
-                seen_urls.add(it["listing_url"])
+            canon = canonicalize_listing_url(it["listing_url"])
+            if canon and canon not in seen_urls:
+                seen_urls.add(canon)
                 all_items.append(it)
         source_status["Carousell HK"] = {
             "status": apify_res["status"],
@@ -541,8 +643,9 @@ async def run_all_scrapers(
         if search_res["used"]:
             next_cursor = search_res["next_cursor"]
             for it in search_res["items"]:
-                if it["listing_url"] not in seen_urls:
-                    seen_urls.add(it["listing_url"])
+                canon = canonicalize_listing_url(it["listing_url"])
+                if canon and canon not in seen_urls:
+                    seen_urls.add(canon)
                     all_items.append(it)
             source_status["Carousell HK"] = {
                 "status": "ok" if search_res["items"] else ("error" if search_res["errors"] else "empty"),
@@ -560,12 +663,12 @@ async def run_all_scrapers(
             }
 
     overall_cb = (
-        source_status["HULA HK"]["status"] not in ("ok", "empty")
+        source_status["HULA HK"]["status"] not in ("ok", "empty", "partial")
         and source_status["Carousell HK"]["status"] not in ("ok", "empty", "not_configured")
     )
     return {
         "items": all_items,
-        "hula_seen_urls": hula_res.get("seen_urls", []),
+        "hula_seen_urls": [canonicalize_listing_url(u) for u in hula_res.get("seen_urls", [])],
         "errors": errors,
         "source_status": source_status,
         "carousell_next_cursor": next_cursor,
