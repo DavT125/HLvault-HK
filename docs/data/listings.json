@@ -1,0 +1,266 @@
+{
+  "meta": {
+    "updated_at": "2026-12-29T07:39:56.173840+00:00",
+    "max_price_hkd": 700,
+    "on_sale_count": 9,
+    "archived_count": 0,
+    "circuit_broken": false,
+    "errors": []
+  },
+  "items": [
+    {
+      "id": "ch-1472682559",
+      "source": "Carousell HK",
+      "title": "Christian Louboutin Studded Strappy Sandals Size 41 紅底鞋",
+      "brand": "Christian Louboutin",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "CL",
+        "紅底鞋"
+      ],
+      "check_point": "",
+      "price_hkd": 350,
+      "shipping_hkd": 0,
+      "total_hkd": 350,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/christian-louboutin-studded-strappy-sandals-size-41-%E6%B6%BC%E9%9E%8B-%E6%8B%96%E9%9E%8B-%E7%B4%85%E5%BA%95%E9%9E%8B-high-heel-heels-%E9%AB%98%E8%B7%9F%E9%9E%8B-%E9%AB%98%E8%B8%AD%E9%9E%8B-peep-toe-stiletto-pumps-pump-1472682559/",
+      "description": "賣家 @heelscollection · EU 41 · 港鐵中環站面交",
+      "eu_sizes": [
+        "41"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1476427877",
+      "source": "Carousell HK",
+      "title": "Valentino Navy Suede Gold Crystal Peep Toe Heels",
+      "brand": "Valentino",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Valentino"
+      ],
+      "check_point": "內文註明少 1 粒鑽",
+      "price_hkd": 450,
+      "shipping_hkd": 28,
+      "total_hkd": 478,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/valentino-navy-suede-gold-crystal-peep-toe-heels-1476427877/",
+      "description": "賣家 @linaya852 · EU 40 · 11cm 跟 · 無盒無塵袋",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1443903684",
+      "source": "Carousell HK",
+      "title": "Christian Louboutin Black Leather Pointed Toe Heels",
+      "brand": "Christian Louboutin",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "CL",
+        "red soles"
+      ],
+      "check_point": "MTR 面交 HK$500 / 順豐到付 HK$550",
+      "price_hkd": 500,
+      "shipping_hkd": 0,
+      "total_hkd": 500,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/christian-louboutin-black-leather-pointed-toe-heels-1443903684/",
+      "description": "賣家 @selleverything666 · 內文未寫明確尺碼，建議先問賣家",
+      "eu_sizes": [],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1474810342",
+      "source": "Carousell HK",
+      "title": "Roger Vivier 米白色漆皮方扣高跟鞋",
+      "brand": "Roger Vivier",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Roger Vivier",
+        "方扣"
+      ],
+      "check_point": "",
+      "price_hkd": 580,
+      "shipping_hkd": 0,
+      "total_hkd": 580,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/roger-vivier-%E7%B1%B3%E7%99%BD%E8%89%B2%E6%BC%86%E7%9A%AE%E6%96%B9%E6%89%A3%E9%AB%98%E8%B7%9F%E9%9E%8B-1474810342/",
+      "description": "賣家 @leongcarrie · 內文寫明鞋碼 40 號",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": true,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1475586969",
+      "source": "Carousell HK",
+      "title": "Jimmy Choo Heels Size 41",
+      "brand": "Jimmy Choo",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Jimmy Choo"
+      ],
+      "check_point": "有明顯穿著痕跡，價錢可議",
+      "price_hkd": 600,
+      "shipping_hkd": 30,
+      "total_hkd": 630,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/jimmy-choo-heels-size-41-1475586969/",
+      "description": "賣家 @edenindex · EU 41 · 順豐到付",
+      "eu_sizes": [
+        "41"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1477597674",
+      "source": "Carousell HK",
+      "title": "Roger Vivier Flats Size 40",
+      "brand": "Roger Vivier",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Roger Vivier"
+      ],
+      "check_point": "二手有使用痕跡，可議價",
+      "price_hkd": 800,
+      "shipping_hkd": 30,
+      "total_hkd": 830,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/roger-vivier-flats-size-40-1477597674/",
+      "description": "賣家 @edenindex · EU 40 · 順豐到付",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1463692991",
+      "source": "Carousell HK",
+      "title": "Roger Vivier Belle Vivier Pumps 45 湖水藍",
+      "brand": "Roger Vivier",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Roger Vivier",
+        "Belle Vivier"
+      ],
+      "check_point": "95% new 連原裝盒",
+      "price_hkd": 1000,
+      "shipping_hkd": 0,
+      "total_hkd": 1000,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/roger-vivier-belle-vivier-pumps-45-%E6%B9%96%E6%B0%B4%E8%97%8D-1463692991/",
+      "description": "賣家 @tung262626 · EU 40 · 長沙灣/荔枝角面交",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1464895260",
+      "source": "Carousell HK",
+      "title": "Rofer Vivier Heels Size 40 (賣家打錯字·隱藏盤)",
+      "brand": "Roger Vivier",
+      "is_suspect": true,
+      "confidence": 76,
+      "cues": [
+        "Rofer Vivier"
+      ],
+      "check_point": "錯字別名偵測命中 · 有明顯使用痕跡可議價",
+      "price_hkd": 1500,
+      "shipping_hkd": 30,
+      "total_hkd": 1530,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/rofer-vivier-heels-size-40-1464895260/",
+      "description": "賣家 @edenindex · EU 40 · 順豐到付",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    },
+    {
+      "id": "ch-1474996679",
+      "source": "Carousell HK",
+      "title": "Valentino ankle strap black heels 40 黑色高跟鞋",
+      "brand": "Valentino",
+      "is_suspect": false,
+      "confidence": 99,
+      "cues": [
+        "Valentino"
+      ],
+      "check_point": "全新閒置（原價 $7,800）",
+      "price_hkd": 1800,
+      "shipping_hkd": 0,
+      "total_hkd": 1800,
+      "image_url": "",
+      "listing_url": "https://www.carousell.com.hk/p/valentino-ankle-strap-black-heels-40-%E9%BB%91%E8%89%B2%E9%AB%98%E8%B7%9F%E9%9E%8B-%E8%8A%AD%E8%95%BE%E8%88%9E%E7%B3%BB%E5%B8%B6-1474996679/",
+      "description": "賣家 @noddi (Amor Amor) · EU 40 · 坑口面交",
+      "eu_sizes": [
+        "40"
+      ],
+      "is_hidden_in_desc": false,
+      "review_status": "pending",
+      "sale_status": "on_sale",
+      "sold_at": null,
+      "follow_up_note": "",
+      "fetched_at": "2026-12-29T07:39:56.173840+00:00",
+      "last_seen_at": "2026-12-29T07:39:56.173840+00:00"
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1A1715" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="HLvault HK" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>HLvault HK · 每3小時自動更新（手機版）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-20">
+  <header class="bg-white border-b border-[#E6E0D6] sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+    <div class="min-w-0">
+      <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">HLvault HK</h1>
+      <p id="updatedAtText" class="text-[11px] text-[#7A7269] truncate">載入最新放盤中...</p>
+    </div>
+    <button id="refreshBtn" class="shrink-0 px-3.5 py-1.5 rounded-full bg-[#1A1715] text-white text-xs font-semibold">
+      重新載入
+    </button>
+  </header>
+
+  <main class="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+    <div id="alertBanner" class="hidden rounded-2xl p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900"></div>
+
+    <!-- Mobile-friendly filter bar -->
+    <div class="flex flex-wrap items-center gap-2">
+      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家..." class="flex-1 min-w-[180px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
+      <select id="maxPriceSelect" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
+        <option value="700" selected>≤ HK$700</option>
+        <option value="1200">≤ HK$1,200</option>
+        <option value="100000">全部價錢</option>
+      </select>
+    </div>
+
+    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- Fixed Mobile Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-2 py-2 flex items-center justify-around">
+    <button data-mode="on_sale" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-bold text-[#1A1715] bg-[#F3EFE9]">
+      <span>放緊盤 (<span id="onSaleBadge">0</span>)</span>
+    </button>
+    <button data-mode="suspect" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]">
+      <span>疑似盤 (<span id="suspectBadge">0</span>)</span>
+    </button>
+    <button data-mode="archived" class="mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]">
+      <span>已售紀錄 (<span id="archivedBadge">0</span>)</span>
+    </button>
+  </nav>
+
+  <script>
+    let allItems = [];
+    let mode = 'on_sale';
+    let overrides = {};
+    try { overrides = JSON.parse(localStorage.getItem('hv_gh_overrides') || '{}') || {}; } catch { overrides = {}; }
+
+    function saveOverrides() {
+      try { localStorage.setItem('hv_gh_overrides', JSON.stringify(overrides)); } catch {}
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(raw, fallback = '#') {
+      if (!raw) return fallback;
+      try {
+        const u = new URL(String(raw), window.location.origin);
+        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : fallback;
+      } catch { return fallback; }
+    }
+
+    function effectiveStatus(item) {
+      const ov = overrides[item.id];
+      if (ov && ov.sale_status) return ov.sale_status;
+      return item.sale_status || 'on_sale';
+    }
+
+    function effectiveNote(item) {
+      const ov = overrides[item.id];
+      if (ov && typeof ov.note === 'string') return ov.note;
+      return item.follow_up_note || '';
+    }
+
+    function render() {
+      const maxP = Number(document.getElementById('maxPriceSelect').value) || 700;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const onSaleAll = allItems.filter(x => effectiveStatus(x) === 'on_sale');
+      const suspectAll = onSaleAll.filter(x => x.is_suspect);
+      const archivedAll = allItems.filter(x => effectiveStatus(x) !== 'on_sale');
+
+      document.getElementById('onSaleBadge').textContent = onSaleAll.length;
+      document.getElementById('suspectBadge').textContent = suspectAll.length;
+      document.getElementById('archivedBadge').textContent = archivedAll.length;
+
+      let pool = mode === 'archived' ? archivedAll : (mode === 'suspect' ? suspectAll : onSaleAll);
+      let list = pool.filter(x => {
+        if (mode !== 'archived' && x.total_hkd > maxP) return false;
+        if (q) {
+          const hay = `${x.brand} ${x.title} ${x.description || ''} ${effectiveNote(x)}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const grid = document.getElementById('grid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center text-xs text-[#7A7269]">${mode === 'archived' ? '暫時未有已售紀錄。喺「放緊盤」發現賣咗嘅鞋，撳「標記已售」就會搬嚟呢度。' : '目前條件下暫無未賣放盤，試吓調高價錢上限。'}</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(s => {
+        const st = effectiveStatus(s);
+        const isArch = st !== 'on_sale';
+        const imgSrc = safeUrl(s.image_url, '');
+        const linkHref = safeUrl(s.listing_url, '#');
+        return `
+          <article class="bg-white border ${isArch ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="relative aspect-[4/3] bg-[#F3EFE9]">
+                ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" class="w-full h-full object-cover ${isArch ? 'grayscale opacity-75' : ''}" loading="lazy" />` : `<div class="w-full h-full flex items-center justify-center text-xs text-[#7A7269]">撳下方直達原 Post 睇實圖</div>`}
+                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isArch ? 'bg-stone-800 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-[#1A1715]/85 text-white')}">
+                  ${isArch ? (st === 'reserved' ? '已保留' : '已售出') : escapeHtml(s.brand || 'Unknown')}
+                </span>
+                ${s.eu_sizes && s.eu_sizes.length ? `<span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-[#1A1715]">EU ${escapeHtml(s.eu_sizes.join('/'))}</span>` : ''}
+              </div>
+              <div class="p-3.5 space-y-1.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-[11px] text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
+                  <span class="font-bold text-base ${isArch ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}</span>
+                </div>
+                <h3 class="text-xs sm:text-sm font-medium leading-snug line-clamp-2">${escapeHtml(s.title)}</h3>
+                ${isArch ? `
+                  <div class="pt-1 flex gap-1.5">
+                    <input data-note-in="${escapeHtml(s.id)}" value="${escapeHtml(effectiveNote(s))}" placeholder="跟進賣家備註..." class="flex-1 px-2.5 py-1.5 rounded-lg border text-[11px]" />
+                    <button data-save-note="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-[#1A1715] text-white text-[10px] font-semibold">儲存</button>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+            <div class="p-3.5 pt-0 space-y-1.5">
+              <a href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="block w-full py-2 rounded-xl bg-[#1A1715] text-white text-center text-xs font-semibold">直達賣家原 Post →</a>
+              ${isArch
+                ? `<button data-set-status="${escapeHtml(s.id)}:on_sale" class="w-full py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-[11px] font-semibold">↩ 還原為放緊盤</button>`
+                : `<div class="grid grid-cols-2 gap-1.5">
+                    <button data-set-status="${escapeHtml(s.id)}:sold" class="py-1.5 rounded-lg border border-stone-300 text-stone-700 text-[11px]">標記已售</button>
+                    <button data-set-status="${escapeHtml(s.id)}:reserved" class="py-1.5 rounded-lg border border-amber-300 text-amber-900 text-[11px]">已保留</button>
+                  </div>`
+              }
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function loadData() {
+      const banner = document.getElementById('alertBanner');
+      banner.classList.add('hidden');
+      try {
+        const res = await fetch(`./data/listings.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        allItems = Array.isArray(data.items) ? data.items : [];
+        const meta = data.meta || {};
+        const dt = meta.updated_at ? new Date(meta.updated_at).toLocaleString('zh-HK', { hour12: false }) : '尚未更新';
+        document.getElementById('updatedAtText').textContent = `上次自動更新：${dt}`;
+        if (meta.circuit_broken) {
+          banner.textContent = '上次雲端抓取遇到平台限流，已自動啟用熔斷保護並保留舊快取資料。';
+          banner.classList.remove('hidden');
+        }
+        render();
+      } catch (err) {
+        banner.textContent = `讀取 latest listings 失敗：${err.message}`;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('grid').addEventListener('click', e => {
+      const stBtn = e.target.closest('[data-set-status]');
+      if (stBtn) {
+        const [id, st] = stBtn.dataset.setStatus.split(':');
+        overrides[id] = { ...(overrides[id] || {}), sale_status: st };
+        saveOverrides();
+        render();
+        return;
+      }
+      const noteBtn = e.target.closest('[data-save-note]');
+      if (noteBtn) {
+        const id = noteBtn.dataset.saveNote;
+        const inp = document.querySelector(`[data-note-in="${CSS.escape(id)}"]`);
+        if (inp) {
+          overrides[id] = { ...(overrides[id] || {}), note: inp.value.trim().slice(0, 300) };
+          saveOverrides();
+        }
+      }
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach(x => x.className = 'mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-medium text-[#7A7269]');
+      b.className = 'mode-btn flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-xs font-bold text-[#1A1715] bg-[#F3EFE9]';
+      render();
+    }));
+
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('maxPriceSelect').addEventListener('change', render);
+    document.getElementById('refreshBtn').addEventListener('click', loadData);
+
+    loadData();
+  </script>
+</body>
+</html>

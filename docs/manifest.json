@@ -1,0 +1,10 @@
+{
+  "name": "HLvault HK",
+  "short_name": "HLvault",
+  "description": "每 3 小時自動更新嘅名牌高踭鞋大碼尋寶庫（放緊盤與已售紀錄完全分離）",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#1A1715",
+  "orientation": "portrait"
+}
