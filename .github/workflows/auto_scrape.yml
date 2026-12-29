@@ -1,8 +1,6 @@
-name: HLvault HK Auto Scrape (Every 3 Hours)
+name: HLvault HK On-Open Update
 
 on:
-  schedule:
-    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +13,7 @@ concurrency:
 jobs:
   scrape-and-update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repository
@@ -31,10 +29,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Install Playwright Chromium with system dependencies
-        run: python -m playwright install --with-deps chromium
-
-      - name: Run resilient Carousell HK scraper & update JSON
+      - name: Run auto-update (HULA HK + API search sources)
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          GOOGLE_CSE_KEY: ${{ secrets.GOOGLE_CSE_KEY }}
+          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
+          MAX_PRICE_HKD: '3000'
         run: python auto_update.py
 
       - name: Commit updated listings.json if changed
@@ -45,7 +47,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to listings.json"
           else
-            git commit -m "chore: auto-update listings ($(date -u '+%Y-%m-%d %H:%M UTC'))"
-            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git commit -m "chore: update listings ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
             git push
           fi
