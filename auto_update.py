@@ -1,20 +1,29 @@
 import asyncio
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from scraper import run_all_scrapers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-logger = logging.getLogger("heelvault.auto_update")
+logger = logging.getLogger("hlvault.auto_update")
 
 DATA_FILE = Path(__file__).parent / "docs" / "data" / "listings.json"
-MAX_PRICE_HKD = 700
+MAX_PRICE_HKD = int(os.getenv("MAX_PRICE_HKD", "700"))
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _safe_price(item: dict) -> float:
+    val = item.get("total_hkd")
+    if isinstance(val, (int, float)):
+        return float(val)
+    p = item.get("price_hkd")
+    return float(p) if isinstance(p, (int, float)) else 999999.0
 
 
 def load_existing() -> dict:
@@ -44,24 +53,47 @@ async def main() -> None:
         prev = by_url.get(url)
         if prev:
             prev["price_hkd"] = it["price_hkd"]
+            prev["shipping_hkd"] = it.get("shipping_hkd", prev.get("shipping_hkd", 0))
             prev["total_hkd"] = it["total_hkd"]
             prev["last_seen_at"] = ts
-            if it.get("image_url"):
-                prev["image_url"] = it["image_url"]
-            if it.get("sale_status") in ("sold", "reserved"):
-                prev["sale_status"] = it["sale_status"]
+            prev["missed_runs"] = 0
+            for field in ("title", "description", "image_url", "brand", "cues", "eu_sizes", "is_suspect", "confidence", "check_point"):
+                if it.get(field) not in (None, "", []):
+                    prev[field] = it[field]
+            # Allow reserved -> on_sale recovery if re-listed active; keep manually marked sold unless explicitly on_sale
+            new_st = it.get("sale_status") or "on_sale"
+            if new_st in ("sold", "reserved"):
+                prev["sale_status"] = new_st
                 if not prev.get("sold_at"):
                     prev["sold_at"] = ts
+            elif prev.get("sale_status") == "reserved" and new_st == "on_sale":
+                prev["sale_status"] = "on_sale"
+                prev["sold_at"] = None
             updated_count += 1
         else:
             it["fetched_at"] = ts
             it["last_seen_at"] = ts
+            it["missed_runs"] = 0
             it["sold_at"] = ts if it.get("sale_status") in ("sold", "reserved") else None
             it["follow_up_note"] = ""
             by_url[url] = it
             new_count += 1
 
-    merged = sorted(by_url.values(), key=lambda x: (x.get("sale_status", "on_sale") != "on_sale", x.get("total_hkd", 999999)))
+    # Track missed runs only on clean, non-circuit-broken runs with real results
+    if not result.get("circuit_broken") and scraped:
+        seen_urls = {it["listing_url"] for it in scraped if it.get("listing_url")}
+        for url, item in by_url.items():
+            if url not in seen_urls and (item.get("sale_status") or "on_sale") == "on_sale":
+                missed = int(item.get("missed_runs", 0)) + 1
+                item["missed_runs"] = missed
+                if missed >= 4:
+                    item["sale_status"] = "sold"
+                    item["sold_at"] = item.get("sold_at") or ts
+
+    merged = sorted(
+        by_url.values(),
+        key=lambda x: ((x.get("sale_status") or "on_sale") != "on_sale", _safe_price(x)),
+    )
     on_sale_count = sum(1 for x in merged if (x.get("sale_status") or "on_sale") == "on_sale")
     archived_count = sum(1 for x in merged if x.get("sale_status") in ("sold", "reserved"))
 

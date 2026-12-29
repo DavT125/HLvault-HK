@@ -31,10 +31,10 @@ def _fuzzy_brand_hit(text: str, canonical: str, extra_typos: List[str]) -> Optio
     # Then light fuzzy check on individual words (>= 6 chars) to prevent false positives
     for tok in tokens:
         tl = tok.lower()
-        if len(tl) < 6:
+        if len(tl) < 5:
             continue
         for bw in brand_words:
-            if len(bw) >= 6 and difflib.SequenceMatcher(None, tl, bw).ratio() >= 0.84:
+            if len(bw) >= 5 and difflib.SequenceMatcher(None, tl, bw).ratio() >= 0.84:
                 return tok
     return None
 
@@ -113,13 +113,14 @@ def detect_brand_and_suspect(
             signals.extend(visual_hits)
             match_types.append("視覺特徵")
 
+        tip = info["check_point"]
+        if disclaimers and score > 0:
+            score = max(45, score - 25)
+            tip = f"⚠ 出現警示字詞 ({', '.join(disclaimers)})；{tip}"
+
         if score > best_score:
             best_score = score
             is_official_only = ("官方名稱" in match_types) and not disclaimers
-            tip = info["check_point"]
-            if disclaimers:
-                score = max(45, score - 25)
-                tip = f"⚠ 出現警示字詞 ({', '.join(disclaimers)})；{tip}"
             best = {
                 "brand": canonical,
                 "is_suspect": not is_official_only,

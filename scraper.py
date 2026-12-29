@@ -25,11 +25,11 @@ DEFAULT_SHIPPING_HKD = 30
 _robots_cache: Dict[str, RobotFileParser] = {}
 
 SOLD_MARKERS = re.compile(
-    r"(?:\bsold\b|\bsold\s*out\b|已售出|已售|已賣出|已賣|賣咗|售罄|delisted|unavailable)",
+    r"(?:(?<!not\s)(?<!never\s)(?<!un)\bsold\b|(?<!not\s)(?<!never\s)\bsold\s*out\b|已售出|已售|已賣出|已賣|賣咗|售罄|delisted|unavailable)",
     re.IGNORECASE,
 )
 RESERVED_MARKERS = re.compile(
-    r"(?:\breserved\b|\bon\s*hold\b|已保留|已留貨|留貨中|預留中|hold)",
+    r"(?:(?<!not\s)(?<!un)\breserved\b|\bon\s*hold\b|\bhold\s+for\b|已保留|已留貨|留貨中|預留中)",
     re.IGNORECASE,
 )
 
@@ -48,16 +48,21 @@ def detect_sale_status(text_all: str, title: str = "") -> str:
     return "on_sale"
 
 
-def sanitize_http_url(raw: str, base: str = "", allowed_hosts: set | None = None) -> str:
+def sanitize_http_url(raw: str, base: str = "", allowed_hosts: set | None = None, strip_query: bool = True) -> str:
     if not raw:
         return ""
     joined = urljoin(base, raw.strip()) if base else raw.strip()
     parsed = urlparse(joined)
     if parsed.scheme not in ("http", "https"):
         return ""
-    if allowed_hosts and parsed.netloc.lower() not in allowed_hosts:
+    if parsed.username or parsed.password:
         return ""
-    return joined.split("?", 1)[0]
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return ""
+    if allowed_hosts and host not in allowed_hosts:
+        return ""
+    return joined.split("?", 1)[0] if strip_query else joined
 
 
 def deterministic_id(url: str) -> str:
@@ -84,22 +89,34 @@ async def is_allowed_by_robots(target_url: str) -> bool:
     if rp is None:
         rp = RobotFileParser()
         try:
-            async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": USER_AGENT}) as client:
+            async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
                 res = await client.get(f"{origin}/robots.txt")
                 if res.status_code == 200:
                     rp.parse(res.text.splitlines())
                 else:
-                    return True
+                    rp.parse([])
+                    logger.warning("robots.txt returned HTTP %s for %s; caching allow-default for this run", res.status_code, origin)
         except Exception as e:
-            logger.warning("robots.txt fetch failed for %s: %s", origin, e)
-            return True
+            rp.parse([])
+            logger.warning("robots.txt fetch failed for %s: %s; caching for this run", origin, e)
         _robots_cache[origin] = rp
     return rp.can_fetch(USER_AGENT, target_url)
 
 
 def _looks_like_challenge(html: str) -> bool:
-    low = (html or "").lower()
-    markers = ["cf-browser-verification", "captcha", "verify you are human", "access denied"]
+    if not html or len(html.strip()) < 200:
+        return True
+    # Avoid false positives from login/reCAPTCHA scripts embedded in normal pages.
+    if 'data-testid="listing-card-' in html:
+        return False
+    low = html.lower()
+    markers = [
+        "cf-browser-verification",
+        "just a moment...",
+        "attention required! | cloudflare",
+        "verify you are human",
+        "access denied",
+    ]
     return any(m in low for m in markers)
 
 
@@ -115,13 +132,17 @@ async def fetch_carousell_query(page, query: str, max_items: int = 25) -> Tuple[
         return [], True, "robots.txt disallows automated access to this path; falling back to cached DB."
 
     response = None
+    last_status = 0
     for attempt in range(3):
         try:
             response = await page.goto(url, wait_until="domcontentloaded", timeout=35000)
             status = response.status if response else 0
+            last_status = status
             if status == 403:
                 return [], True, "HTTP 403 (access restricted) — circuit breaker opened to protect your IP."
             if status == 429 or status >= 500:
+                if attempt == 2:
+                    return [], True, f"HTTP {status} after 3 retries — circuit breaker opened."
                 retry_after = 0.0
                 if response:
                     ra = response.headers.get("retry-after", "")
@@ -131,6 +152,8 @@ async def fetch_carousell_query(page, query: str, max_items: int = 25) -> Tuple[
                 logger.warning("HTTP %s on %s; backing off %.1fs (attempt %d)", status, query, wait_s, attempt + 1)
                 await asyncio.sleep(wait_s)
                 continue
+            if status >= 400:
+                return [], False, f"HTTP {status} on {query}"
             break
         except Exception as e:
             if attempt == 2:
@@ -140,7 +163,7 @@ async def fetch_carousell_query(page, query: str, max_items: int = 25) -> Tuple[
     await page.wait_for_timeout(random.randint(1800, 2800))
     html = await page.content()
     if _looks_like_challenge(html):
-        return [], True, "Challenge/CAPTCHA detected — paused automatically; serving cached listings."
+        return [], True, "Challenge/verification page detected (0 listings returned) — paused automatically; serving cached listings."
 
     soup = BeautifulSoup(html, "html.parser")
     cards = soup.select('div[data-testid^="listing-card-"]')[:max_items]
@@ -151,13 +174,13 @@ async def fetch_carousell_query(page, query: str, max_items: int = 25) -> Tuple[
         if not link_el or not img_el:
             continue
         href = sanitize_http_url(link_el.get("href", ""), "https://www.carousell.com.hk", ALLOWED_HOSTS)
-        img_src = sanitize_http_url(img_el.get("src") or img_el.get("data-src") or "", "https://www.carousell.com.hk")
+        img_src = sanitize_http_url(img_el.get("src") or img_el.get("data-src") or "", "https://www.carousell.com.hk", strip_query=False)
         if not href:
             continue
 
         text_all = card.get_text(" | ", strip=True)
         title = (img_el.get("alt") or text_all.split("|")[0]).strip()
-        price_match = re.search(r"HK\$\s*[\d,]+", text_all)
+        price_match = re.search(r"(?:HK\$|HKD\s*)\s*[\d,]+(?:\.\d+)?", text_all, re.IGNORECASE)
         price_hkd = parse_price_hkd(price_match.group(0)) if price_match else 0
         if price_hkd <= 0:
             # Avoid broken/price-less cards sneaking beneath max_price budget
