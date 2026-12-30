@@ -13,6 +13,9 @@ logger = logging.getLogger("hlvault.auto_update")
 
 DATA_FILE = Path(__file__).parent / "docs" / "data" / "listings.json"
 MAX_PRICE_HKD = int(os.getenv("MAX_PRICE_HKD", "3000"))
+SKIP_SOLD = os.getenv("SKIP_SOLD", "1").strip() == "1"
+POOL_TARGET_SIZE = max(10, int(os.getenv("POOL_TARGET_SIZE", "100")))
+BURIED_RATIO_PCT = max(0, min(100, int(os.getenv("BURIED_RATIO_PCT", "80"))))
 
 SOURCE_AUTHORITY = {
     "detail_page_verified": 4,
@@ -74,6 +77,36 @@ def atomic_write_json(path: Path, payload: dict) -> None:
         raise
 
 
+
+def trim_pool_bucketed(
+    items: list,
+    target_size: int = POOL_TARGET_SIZE,
+    buried_ratio_pct: int = BURIED_RATIO_PCT,
+) -> list:
+    """Keep up to target_size items, prioritizing on_sale over unknown, and targeting buried/recent ratio."""
+    def sort_key(x):
+        return (
+            _status_rank(x.get("sale_status") or "on_sale"),
+            _safe_price(x),
+        )
+    buried_cap = max(0, min(target_size, round(target_size * buried_ratio_pct / 100.0)))
+    recent_cap = target_size - buried_cap
+
+    buried = sorted([x for x in items if (x.get("sort_origin") or "recent") == "buried"], key=sort_key)
+    recent = sorted([x for x in items if (x.get("sort_origin") or "recent") != "buried"], key=sort_key)
+
+    kept_buried = buried[:buried_cap]
+    kept_recent = recent[:recent_cap]
+    overflow_buried = buried[buried_cap:]
+    overflow_recent = recent[recent_cap:]
+
+    kept = kept_buried + kept_recent
+    if len(kept) < target_size:
+        fill_pool = sorted(overflow_buried + overflow_recent, key=sort_key)
+        kept.extend(fill_pool[: target_size - len(kept)])
+    return sorted(kept, key=sort_key)
+
+
 async def main() -> None:
     existing = load_existing()
     existing_meta = existing.get("meta") if isinstance(existing.get("meta"), dict) else {}
@@ -85,6 +118,7 @@ async def main() -> None:
     }
 
     by_url: dict[str, dict] = {}
+    skipped_cache_sold = 0
     for it in existing_items:
         if not (isinstance(it, dict) and it.get("listing_url")):
             continue
@@ -93,11 +127,15 @@ async def main() -> None:
         # Auto-migrate stale legacy v0.4.2 cache records that lacked status_source
         if "review_status" in it:
             it.pop("review_status", None)
-        if canon in VERIFIED_SOLD_URLS:
-            it["sale_status"] = "sold"
-            it["status_source"] = "detail_page_verified"
-            it["status_reason"] = "action_buttons_disabled"
-            it["sold_at"] = it.get("sold_at") or now_iso()
+        if canon in VERIFIED_SOLD_URLS or (SKIP_SOLD and it.get("sale_status") in ("sold", "reserved")):
+            if SKIP_SOLD:
+                skipped_cache_sold += 1
+                continue
+            if canon in VERIFIED_SOLD_URLS:
+                it["sale_status"] = "sold"
+                it["status_source"] = "detail_page_verified"
+                it["status_reason"] = "action_buttons_disabled"
+                it["sold_at"] = it.get("sold_at") or now_iso()
         elif not it.get("status_source") and it.get("sale_status") == "on_sale":
             # Never trust legacy unverified cache claiming action_buttons_active
             it["sale_status"] = "unknown"
@@ -123,19 +161,25 @@ async def main() -> None:
         prev_cursor = 0
 
     try:
-        batch_size = max(1, int(os.getenv("CAROUSELL_BATCH_SIZE", "3")))
+        prev_run_index = int(existing_meta.get("run_index", 0))
     except (TypeError, ValueError):
-        batch_size = 3
+        prev_run_index = 0
+    try:
+        batch_size = max(1, int(os.getenv("CAROUSELL_BATCH_SIZE", "2")))
+    except (TypeError, ValueError):
+        batch_size = 2
     result = await run_all_scrapers(
         max_price=MAX_PRICE_HKD,
         carousell_cursor=prev_cursor,
         carousell_batch_size=batch_size,
+        run_index=prev_run_index,
     )
     scraped = result.get("items", [])
     source_status = result.get("source_status", {})
     ts = now_iso()
     updated_count = 0
     new_count = 0
+    skipped_sold_count = skipped_cache_sold
 
     for it in scraped:
         raw_url = it.get("listing_url")
@@ -147,6 +191,10 @@ async def main() -> None:
             it["sale_status"] = "sold"
             it["status_source"] = "detail_page_verified"
             it["status_reason"] = "action_buttons_disabled"
+        if SKIP_SOLD and it.get("sale_status") in ("sold", "reserved"):
+            by_url.pop(url, None)
+            skipped_sold_count += 1
+            continue
         prev = by_url.get(url)
         if prev:
             # Never clobber a known real price with a priceles search stub (price_hkd == 0)
@@ -159,6 +207,8 @@ async def main() -> None:
 
             prev["last_seen_at"] = ts
             prev["missed_runs"] = 0
+            if it.get("sort_origin") == "buried" or not prev.get("sort_origin"):
+                prev["sort_origin"] = it.get("sort_origin") or "recent"
             for field in (
                 "title",
                 "description",
@@ -170,6 +220,8 @@ async def main() -> None:
                 "confidence",
                 "check_point",
                 "is_hidden_in_desc",
+                "shoe_type",
+                "listed_at",
             ):
                 val = it.get(field)
                 if field in ("is_suspect", "is_hidden_in_desc"):
@@ -217,30 +269,35 @@ async def main() -> None:
     hula_st = source_status.get("HULA HK") or {}
     hula_seen_urls = {canonicalize_listing_url(u) or u for u in (result.get("hula_seen_urls") or [])}
     if hula_st.get("status") == "ok" and hula_seen_urls:
-        for url, item in by_url.items():
+        for url, item in list(by_url.items()):
             if item.get("source") == "HULA HK" and url not in hula_seen_urls and (item.get("sale_status") or "on_sale") == "on_sale":
                 missed = int(item.get("missed_runs", 0)) + 1
                 item["missed_runs"] = missed
                 if missed >= 3:
-                    item["sale_status"] = "sold"
-                    item["status_reason"] = "missed_in_feed"
-                    item["sold_at"] = item.get("sold_at") or ts
+                    if SKIP_SOLD:
+                        by_url.pop(url, None)
+                        skipped_sold_count += 1
+                    else:
+                        item["sale_status"] = "sold"
+                        item["status_reason"] = "missed_in_feed"
+                        item["sold_at"] = item.get("sold_at") or ts
 
     # Keep previous updated_at when nothing was fetched/changed so cooldown isn't burned
     no_changes = (len(scraped) == 0 and new_count == 0 and updated_count == 0 and bool(existing_items))
     effective_updated_at = existing_meta.get("updated_at", ts) if no_changes else ts
 
-    merged = sorted(
-        by_url.values(),
-        key=lambda x: (_status_rank(x.get("sale_status") or "on_sale"), _safe_price(x)),
-    )
+    merged = trim_pool_bucketed(list(by_url.values()), POOL_TARGET_SIZE, BURIED_RATIO_PCT)
+    buried_count = sum(1 for x in merged if x.get("sort_origin") == "buried")
+    recent_count = sum(1 for x in merged if (x.get("sort_origin") or "recent") != "buried")
     on_sale_count = sum(1 for x in merged if (x.get("sale_status") or "on_sale") == "on_sale")
     sold_count = sum(1 for x in merged if x.get("sale_status") in ("sold", "reserved"))
     unknown_count = sum(1 for x in merged if x.get("sale_status") == "unknown")
 
     payload = {
         "meta": {
-            "version": "v0.5.3",
+            "version": "v0.1.7",
+            "skip_sold": SKIP_SOLD,
+            "skipped_sold_this_run": skipped_sold_count,
             "updated_at": effective_updated_at,
             "max_price_hkd": MAX_PRICE_HKD,
             "fetched_this_run": len(scraped),
@@ -251,6 +308,12 @@ async def main() -> None:
             "unknown_count": unknown_count,
             "source_status": source_status,
             "carousell_cursor": result.get("carousell_next_cursor", prev_cursor),
+            "run_index": prev_run_index + 1,
+            "last_run_mode": result.get("last_run_mode", "buried"),
+            "buried_count": buried_count,
+            "recent_count": recent_count,
+            "pool_target": POOL_TARGET_SIZE,
+            "buried_ratio_pct": BURIED_RATIO_PCT,
             "circuit_broken": bool(result.get("circuit_broken")),
             "errors": result.get("errors", []),
             "cached_fallback": bool(result.get("circuit_broken") and not scraped),

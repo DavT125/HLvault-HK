@@ -18,7 +18,39 @@ logger = logging.getLogger("hlvault.scraper")
 
 ALLOWED_HOSTS = {"www.carousell.com.hk", "carousell.com.hk"}
 HULA_HOSTS = {"thehula.com", "www.thehula.com"}
-USER_AGENT = "HLvaultHK/5.3 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
+USER_AGENT = "HLvaultHK/0.1.7 (Personal Price-Check Assistant; respectful API/JSON fetcher)"
+SKIP_SOLD = os.getenv("SKIP_SOLD", "1").strip() == "1"
+POOL_TARGET_SIZE = max(10, int(os.getenv("POOL_TARGET_SIZE", "100")))
+BURIED_RATIO_PCT = max(0, min(100, int(os.getenv("BURIED_RATIO_PCT", "80"))))
+BURIED_SORT_MODES = [
+    m.strip() for m in os.getenv("BURIED_SORT_MODES", "price_low,popular,best_match").split(",") if m.strip()
+] or ["best_match"]
+
+
+def pick_run_mode(run_index: int, buried_ratio_pct: int = BURIED_RATIO_PCT, buried_sort_modes: List[str] | None = None) -> Dict[str, str]:
+    """Deterministic 5-run cycle (default 80% buried / 20% recent) to preserve free-tier Apify quota."""
+    modes = buried_sort_modes or BURIED_SORT_MODES
+    recent_every = 5
+    pct = max(0, min(100, int(buried_ratio_pct)))
+    if pct >= 100:
+        is_recent = False
+    elif pct <= 0:
+        is_recent = True
+    else:
+        buried_slots = max(1, min(recent_every - 1, round(recent_every * pct / 100.0)))
+        is_recent = (int(run_index) % recent_every) >= buried_slots
+    if is_recent:
+        return {"mode": "recent", "sort_by": "recent"}
+    sort_by = modes[int(run_index) % len(modes)]
+    return {"mode": "buried", "sort_by": sort_by}
+
+
+def _extract_listed_at(row: Dict[str, Any]) -> str | None:
+    for key in ("createdAt", "created_at", "postedAt", "posted_at", "timeCreated", "publishedAt"):
+        val = row.get(key)
+        if val and isinstance(val, str) and len(val.strip()) >= 8:
+            return val.strip()[:32]
+    return None
 FX_USD_TO_HKD = 7.78
 FX_EUR_TO_HKD = 8.45
 DEFAULT_SHIPPING_HKD = 30
@@ -50,6 +82,44 @@ NOISE_BRAND_RE = re.compile(
     r"(?:\bcl\s+style\b|\bcharles\s*&?\s*keith\b|\bzara\b|\boriental\s+traffic\b|\bstaccato\b)",
     re.IGNORECASE,
 )
+
+_SHOE_FLAT_RE = re.compile(r"(?:\bflats?\b|\bballet\b|\bespadrilles?\b|\bballerinas?\b|平底鞋|芭蕾舞鞋|平底)", re.IGNORECASE)
+_SHOE_SANDAL_RE = re.compile(r"(?:\bsandals?\b|\bslippers?\b|\bslides?\b|涼鞋|拖鞋)", re.IGNORECASE)
+_SHOE_BOOT_RE = re.compile(r"(?:\bboots?\b|\bbooties?\b|短靴|長靴|靴)", re.IGNORECASE)
+_SHOE_LOAFER_RE = re.compile(r"(?:\bloafers?\b|\bmoccasins?\b|樂福鞋)", re.IGNORECASE)
+_SHOE_SNEAKER_RE = re.compile(r"(?:\bsneakers?\b|\btrainers?\b|波鞋|運動鞋)", re.IGNORECASE)
+_SHOE_HEEL_RE = re.compile(r"(?:\bheels?\b|\bpumps?\b|\bstilettos?\b|\bslingbacks?\b|\bkitten\s*heels?\b|\bwedge(?:s)?\b|\bplatforms?\b|\bmules?\b|高跟鞋|高踭鞋|貓跟|粗跟|細跟|婚鞋)", re.IGNORECASE)
+
+
+def classify_shoe_type(title: str, tags_text: str = "", description: str = "") -> str:
+    """Classifies footwear from title first, then tags/description."""
+    t = title or ""
+    if _SHOE_HEEL_RE.search(t) and not _SHOE_FLAT_RE.search(t):
+        return "heel"
+    if _SHOE_FLAT_RE.search(t):
+        return "flat"
+    if _SHOE_SANDAL_RE.search(t):
+        return "sandal"
+    if _SHOE_BOOT_RE.search(t):
+        return "boot"
+    if _SHOE_LOAFER_RE.search(t):
+        return "loafer"
+    if _SHOE_SNEAKER_RE.search(t):
+        return "sneaker"
+    rest = f"{tags_text or ''} {description or ''}"
+    if _SHOE_HEEL_RE.search(rest) and not _SHOE_FLAT_RE.search(rest):
+        return "heel"
+    if _SHOE_FLAT_RE.search(rest):
+        return "flat"
+    if _SHOE_SANDAL_RE.search(rest):
+        return "sandal"
+    if _SHOE_BOOT_RE.search(rest):
+        return "boot"
+    if _SHOE_LOAFER_RE.search(rest):
+        return "loafer"
+    if _SHOE_SNEAKER_RE.search(rest):
+        return "sneaker"
+    return "unknown"
 SECRET_SCRUB_RE = re.compile(r"([?&](?:token|api_key|key)=)[^&\s'\"]+|(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
 
 ACTIVE_BTN_RE = re.compile(r"\b(?:make\s*offer|buy\s*now|chat\s*to\s*buy)\b|立即購買|私訊賣家|出價", re.IGNORECASE)
@@ -343,6 +413,8 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
         return None
     price_hkd = min(valid_prices)
     sale_status = "on_sale" if any(bool(v.get("available")) for v in eval_vars) else "sold"
+    if SKIP_SOLD and sale_status != "on_sale":
+        return None
 
     images = prod.get("images") or []
     img_raw = images[0].get("src", "") if images else ""
@@ -368,6 +440,7 @@ def parse_hula_product(prod: Dict[str, Any], target_sizes: List[str]) -> Dict[st
         "description": full_desc[:280],
         "eu_sizes": final_sizes,
         "is_hidden_in_desc": is_hidden_in_desc,
+        "shoe_type": classify_shoe_type(title, tags_text, full_body),
         "sale_status": sale_status,
         "status_source": "shopify_inventory",
         "status_reason": "shopify_inventory",
@@ -430,9 +503,10 @@ async def fetch_hula_hk(max_price: int = 3000, target_sizes: List[str] | None = 
     }
 
 
-def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> Dict[str, Any] | None:
+def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str], sort_origin: str = "buried") -> Dict[str, Any] | None:
     """
     Parses a single listing dict returned by the Apify Carousell HK actor API.
+    Supports both search-list and includeDetails=True field variations.
     """
     raw_url = str(row.get("url") or row.get("listingUrl") or row.get("link") or "").strip()
     listing_url = sanitize_http_url(raw_url, allowed_hosts=ALLOWED_HOSTS)
@@ -442,13 +516,18 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
     title = str(row.get("title") or row.get("name") or "").strip()
     if not title:
         return None
-    desc = str(row.get("description") or row.get("condition") or "").strip()
-    if NOISE_BRAND_RE.search(f"{title} | {desc}"):
+    desc_raw = str(row.get("description") or "").strip()
+    cond_raw = str(row.get("condition") or "").strip()
+    desc_combined = " · ".join(p for p in [desc_raw, cond_raw] if p and p not in desc_raw) if desc_raw else cond_raw
+    if NOISE_BRAND_RE.search(f"{title} | {desc_combined}"):
         return None
 
-    raw_price = row.get("price") if row.get("price") is not None else (
-        row.get("priceNumeric") if row.get("priceNumeric") is not None else row.get("price_hkd")
-    )
+    raw_price = None
+    for pk in ("price", "priceNumeric", "price_hkd", "price_formatted", "priceFormatted", "priceText"):
+        val = row.get(pk)
+        if val is not None and str(val).strip() != "":
+            raw_price = val
+            break
     if isinstance(raw_price, bool) or raw_price is None:
         return None
     if isinstance(raw_price, (int, float)):
@@ -458,33 +537,78 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
     if price_hkd < 50:
         return None
 
+    # Optional shipping / total price fields
+    raw_ship = row.get("shippingFee") if row.get("shippingFee") is not None else row.get("shipping_fee")
+    if isinstance(raw_ship, (int, float)) and not isinstance(raw_ship, bool):
+        shipping_hkd = max(0, int(round(float(raw_ship))))
+    elif isinstance(raw_ship, str) and raw_ship.strip():
+        shipping_hkd = parse_price_hkd(raw_ship, min_hkd=0)
+    else:
+        shipping_hkd = DEFAULT_SHIPPING_HKD
+
+    raw_total = row.get("totalPrice") if row.get("totalPrice") is not None else row.get("total_price")
+    if isinstance(raw_total, (int, float)) and not isinstance(raw_total, bool) and raw_total >= price_hkd:
+        total_hkd = int(round(float(raw_total)))
+    elif isinstance(raw_total, str) and raw_total.strip():
+        parsed_tot = parse_price_hkd(raw_total, min_hkd=price_hkd)
+        total_hkd = parsed_tot if parsed_tot >= price_hkd else (price_hkd + shipping_hkd)
+    else:
+        total_hkd = price_hkd + shipping_hkd
+
     seller_raw = row.get("sellerUsername") or row.get("seller") or ""
     if isinstance(seller_raw, dict):
         seller = str(seller_raw.get("username") or seller_raw.get("name") or "").strip()
     else:
         seller = str(seller_raw).strip()
 
-    status_raw = str(row.get("status") or row.get("availability") or "").strip().lower()
+    status_raw = str(
+        row.get("status") or row.get("status_text") or row.get("statusText") or row.get("availability") or ""
+    ).strip().lower()
+    btn_text = str(row.get("buttonText") or row.get("button_text") or "").strip()
+    offer_btn = row.get("offerButton") if isinstance(row.get("offerButton"), dict) else (
+        row.get("offer_button") if isinstance(row.get("offer_button"), dict) else None
+    )
     btn_html = str(row.get("detailHtml") or row.get("actionsHtml") or "")
-    text_for_markers = f"{title} | {desc}"
-    is_sold_bool = bool(row.get("isSold") is True or row.get("sold") is True or row.get("isAvailable") is False)
-    is_reserved_bool = bool(row.get("isReserved") is True or row.get("reserved") is True)
+    text_for_markers = f"{title} | {desc_combined}"
+
+    is_sold_bool = bool(
+        row.get("isSold") is True
+        or row.get("is_sold") is True
+        or row.get("sold") is True
+        or row.get("isAvailable") is False
+        or (offer_btn is not None and (offer_btn.get("disabled") is True or offer_btn.get("enabled") is False))
+    )
+    is_reserved_bool = bool(row.get("isReserved") is True or row.get("is_reserved") is True or row.get("reserved") is True)
 
     # Check explicit sold/reserved booleans AND text markers BEFORE trusting isAvailable: true
-    if is_sold_bool or status_raw in ("sold", "delisted", "unavailable", "sold_out", "out_of_stock") or SOLD_MARKERS.search(text_for_markers):
+    if is_sold_bool or status_raw in ("sold", "delisted", "unavailable", "sold_out", "out_of_stock") or SOLD_MARKERS.search(f"{text_for_markers} | {btn_text}"):
         sale_status = "sold"
-        status_reason = "sold_marker" if SOLD_MARKERS.search(text_for_markers) else "apify_status"
-    elif is_reserved_bool or status_raw in ("reserved", "on_hold", "hold") or RESERVED_MARKERS.search(text_for_markers):
+        if SOLD_MARKERS.search(text_for_markers):
+            status_reason = "sold_marker"
+        elif offer_btn is not None and (offer_btn.get("disabled") is True or offer_btn.get("enabled") is False):
+            status_reason = "action_buttons_disabled"
+        else:
+            status_reason = "apify_status"
+    elif is_reserved_bool or status_raw in ("reserved", "on_hold", "hold") or RESERVED_MARKERS.search(f"{text_for_markers} | {btn_text}"):
         sale_status = "reserved"
         status_reason = "reserved_marker" if RESERVED_MARKERS.search(text_for_markers) else "apify_status"
     elif btn_html:
         sale_status, status_reason = detect_status_from_action_buttons(btn_html, title)
+    elif btn_text and (EXACT_BTN_LABEL_RE.match(btn_text) or ACTIVE_BTN_RE.search(btn_text)):
+        sale_status = "on_sale"
+        status_reason = "action_buttons_active"
+    elif offer_btn is not None and (offer_btn.get("enabled") is True or offer_btn.get("disabled") is False):
+        sale_status = "on_sale"
+        status_reason = "action_buttons_active"
     elif row.get("isAvailable") is True or status_raw in ("active", "live", "available", "in_stock"):
         sale_status = "on_sale"
         status_reason = "apify_status"
     else:
-        sale_status = detect_sale_status(desc, title, allow_unknown=True)
+        sale_status = detect_sale_status(desc_combined, title, allow_unknown=True)
         status_reason = "active_marker" if sale_status == "on_sale" else "search_snippet_only"
+
+    if SKIP_SOLD and sale_status in ("sold", "reserved"):
+        return None
 
     images = row.get("images") or row.get("photos") or []
     img_raw = ""
@@ -495,14 +619,15 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
         img_raw = str(row.get("thumbnailUrl") or row.get("imageUrl"))
     img_url = _normalize_image_url(img_raw)
 
-    sz = extract_sizes(None, title, desc)
+    structured_size = row.get("size") or row.get("sizeText") or row.get("size_label") or None
+    sz = extract_sizes(structured_size, title, desc_combined)
     if sz.get("is_small_only"):
         return None
     if sz["eu_sizes"] and not any(s in target_sizes for s in sz["eu_sizes"]):
         return None
 
-    vis = detect_brand_and_suspect(title, desc, img_url)
-    summary_desc = " | ".join(p for p in [f"@{seller}" if seller else "", desc[:220]] if p)
+    vis = detect_brand_and_suspect(title, desc_combined, img_url)
+    summary_desc = " | ".join(p for p in [f"@{seller}" if seller else "", desc_combined[:220]] if p)
 
     return {
         "id": deterministic_id("ap", listing_url),
@@ -514,28 +639,42 @@ def parse_apify_carousell_item(row: Dict[str, Any], target_sizes: List[str]) -> 
         "cues": vis["cues"],
         "check_point": vis["check_point"],
         "price_hkd": price_hkd,
-        "shipping_hkd": DEFAULT_SHIPPING_HKD,
-        "total_hkd": price_hkd + DEFAULT_SHIPPING_HKD,
+        "shipping_hkd": shipping_hkd,
+        "total_hkd": total_hkd,
         "image_url": img_url,
         "listing_url": listing_url,
         "description": summary_desc,
         "eu_sizes": sz["eu_sizes"],
         "is_hidden_in_desc": sz["is_hidden_in_desc"],
+        "shoe_type": classify_shoe_type(title, cond_raw, desc_raw),
         "sale_status": sale_status,
         "status_source": "apify_api",
         "status_reason": status_reason,
+        "sort_origin": sort_origin,
+        "listed_at": _extract_listed_at(row),
     }
-
 
 async def fetch_carousell_via_apify(
     max_price: int = 3000,
     target_sizes: List[str] | None = None,
     cursor: int = 0,
     batch_size: int = 1,
+    run_index: int = 0,
 ) -> Dict[str, Any]:
+    plan = pick_run_mode(run_index)
+    run_mode = plan["mode"]
+    sort_by = plan["sort_by"]
     token = os.getenv("APIFY_TOKEN", "").strip()
     if not token:
-        return {"items": [], "used": False, "status": "not_configured", "error": "", "next_cursor": cursor}
+        return {
+            "items": [],
+            "used": False,
+            "status": "not_configured",
+            "error": "",
+            "next_cursor": cursor,
+            "run_mode": run_mode,
+            "sort_by": sort_by,
+        }
 
     target_sizes = target_sizes or ["40", "40.5", "41", "41.5", "42"]
     n_q = len(CAROUSELL_ROTATION_QUERIES)
@@ -545,25 +684,44 @@ async def fetch_carousell_via_apify(
     next_cursor = (start + step) % n_q
 
     endpoint = f"https://api.apify.com/v2/actors/{APIFY_CAROUSELL_ACTOR}/run-sync-get-dataset-items"
-    include_details = os.getenv("APIFY_INCLUDE_DETAILS", "1").strip() == "1"
+    include_details = os.getenv("APIFY_INCLUDE_DETAILS", "0").strip() == "1"
+    try:
+        max_items = max(1, min(50, int(os.getenv("APIFY_MAX_ITEMS", "20"))))
+    except (TypeError, ValueError):
+        max_items = 20
+    try:
+        max_detail_items = max(0, min(15, int(os.getenv("APIFY_MAX_DETAIL_ITEMS", "0"))))
+    except (TypeError, ValueError):
+        max_detail_items = 0
     payload = {
         "mode": "search",
         "country": "hong_kong",
         "queries": queries,
-        "sortBy": "recent",
+        "sortBy": sort_by,
         "priceMax": max_price,
-        "maxItems": 15,
+        "maxItems": max_items,
         "includeDetails": include_details,
     }
-    if include_details:
-        payload["maxDetailItems"] = 10
+    if include_details and max_detail_items > 0:
+        payload["maxDetailItems"] = min(max_detail_items, max_items)
     try:
+        fallback_note = ""
         async with httpx.AsyncClient(timeout=240.0) as client:
             res = await client.post(
                 endpoint,
                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
                 json=payload,
             )
+            if res.status_code in (400, 422) and "sortBy" in payload:
+                safe_payload = dict(payload)
+                safe_payload.pop("sortBy", None)
+                fallback_note = f"Apify rejected sortBy={sort_by} (HTTP {res.status_code}); retried once without sortBy"
+                logger.warning(fallback_note)
+                res = await client.post(
+                    endpoint,
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                    json=safe_payload,
+                )
             res.raise_for_status()
             rows = res.json()
         if not isinstance(rows, list):
@@ -575,7 +733,7 @@ async def fetch_carousell_via_apify(
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            parsed = parse_apify_carousell_item(row, target_sizes)
+            parsed = parse_apify_carousell_item(row, target_sizes, sort_origin=run_mode)
             if not parsed:
                 continue
             canon = canonicalize_listing_url(parsed["listing_url"])
@@ -585,16 +743,22 @@ async def fetch_carousell_via_apify(
             if max_price and parsed["total_hkd"] > max_price:
                 continue
             items.append(parsed)
-        diag_err = ""
+        diag_parts = []
+        if fallback_note:
+            diag_parts.append(fallback_note)
         if raw_count > 0 and not items:
-            diag_err = f"Apify returned {raw_count} rows, 0 matched size/price/schema filters"
+            diag_parts.append(f"Apify returned {raw_count} rows, 0 matched size/price/schema filters")
+        diag_err = "; ".join(diag_parts)
         return {
             "items": items,
             "used": True,
             "status": "ok" if items else "empty",
             "error": diag_err,
             "queried": ", ".join(queries),
+            "raw_count": raw_count,
             "next_cursor": next_cursor,
+            "run_mode": run_mode,
+            "sort_by": sort_by,
         }
     except Exception as e:
         return {"items": [], "used": True, "status": "error", "error": redact_error(e, "Apify API"), "next_cursor": cursor}
@@ -605,6 +769,7 @@ async def run_all_scrapers(
     target_sizes: List[str] | None = None,
     carousell_cursor: int = 0,
     carousell_batch_size: int = 1,
+    run_index: int = 0,
 ) -> Dict[str, Any]:
     from search_fallback import fetch_via_search_index
 
@@ -636,6 +801,7 @@ async def run_all_scrapers(
         target_sizes=target_sizes,
         cursor=carousell_cursor,
         batch_size=carousell_batch_size,
+        run_index=run_index,
     )
     if apify_res["used"]:
         next_cursor = apify_res["next_cursor"]
@@ -649,6 +815,9 @@ async def run_all_scrapers(
             "fetched": len(apify_res["items"]),
             "provider": "apify",
             "queried": apify_res.get("queried", ""),
+            "raw_count": apify_res.get("raw_count", 0),
+            "run_mode": apify_res.get("run_mode", "buried"),
+            "sort_by": apify_res.get("sort_by", ""),
             "error": apify_res["error"],
         }
         if apify_res["error"]:
@@ -693,5 +862,6 @@ async def run_all_scrapers(
         "errors": errors,
         "source_status": source_status,
         "carousell_next_cursor": next_cursor,
+        "last_run_mode": apify_res.get("run_mode", pick_run_mode(run_index)["mode"]),
         "circuit_broken": overall_cb,
     }

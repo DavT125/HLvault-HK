@@ -4,72 +4,112 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1A1715" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="HLvault HK" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.tailwindcss.com; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' https: http: data:; connect-src 'self' https://api.github.com; base-uri 'self'; object-src 'none';" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.tailwindcss.com; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' https: data:; connect-src 'self' https://api.github.com; base-uri 'self'; object-src 'none';" />
   <link rel="manifest" href="./manifest.json" />
-  <title>HLvault HK v0.5.3 · 開 App 自動更新（手機版）</title>
+  <title>HLvault HK v0.1.7 · 開 App 自動更新（手機版）</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 </head>
-<body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-24">
+<body class="bg-[#FAF8F5] text-[#1A1715] font-sans min-h-screen pb-28">
   <header class="bg-white border-b border-[#E6E0D6] sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
     <div class="min-w-0">
       <div class="flex items-center gap-2">
         <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">HLvault HK</h1>
-        <span class="px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#7A7269] text-[10px] font-semibold">v0.5.3</span>
+        <span class="px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#7A7269] text-[10px] font-semibold">v0.1.7</span>
       </div>
       <p id="updatedAtText" class="text-[11px] text-[#7A7269] truncate">載入最新放盤中...</p>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
-      <button id="settingsBtn" title="自動更新設定" aria-label="自動更新設定" class="w-8 h-8 rounded-full border border-[#E6E0D6] bg-white text-[#1A1715] text-sm flex items-center justify-center">
+      <button id="settingsBtn" title="自動更新設定" aria-label="自動更新設定" class="w-10 h-10 rounded-full border border-[#E6E0D6] bg-white text-[#1A1715] text-base flex items-center justify-center">
         ⚙︎
       </button>
-      <button id="refreshBtn" class="px-3.5 py-1.5 rounded-full bg-[#1A1715] text-white text-xs font-semibold">
+      <button id="refreshBtn" class="px-3.5 min-h-[38px] rounded-full bg-[#1A1715] text-white text-xs font-semibold">
         重讀快取
       </button>
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto p-3 sm:p-5 space-y-3.5">
+  <main class="max-w-5xl mx-auto p-3 sm:p-5 space-y-3">
     <!-- Per-source health pills -->
     <div id="sourceHealthBar" class="flex flex-wrap items-center gap-2 text-[11px]"></div>
 
     <!-- Live background update / alert banner -->
-    <div id="syncBanner" class="hidden rounded-2xl p-3 text-xs bg-sky-50 border border-sky-200 text-sky-900"></div>
+    <div id="syncBanner" class="hidden rounded-2xl p-3 text-xs border flex items-center justify-between gap-2"></div>
     <div id="alertBanner" class="hidden rounded-2xl p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900"></div>
 
-    <!-- Filter bar -->
-    <div id="filterBar" class="flex flex-wrap items-center gap-2">
-      <input id="searchInput" type="text" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家、關鍵詞..." class="flex-1 min-w-[170px] px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs focus:outline-none focus:border-[#1A1715]" />
-      <select id="sourceSelect" aria-label="平台篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
-        <option value="ALL">全部平台</option>
-        <option value="HULA HK">HULA HK</option>
-        <option value="Carousell HK">Carousell HK</option>
-      </select>
-      <select id="sizeSelect" aria-label="尺碼篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
-        <option value="ALL">全部尺碼</option>
-        <option value="40">EU 40</option>
-        <option value="40.5">EU 40.5</option>
-        <option value="41">EU 41</option>
-        <option value="41.5">EU 41.5</option>
-        <option value="42">EU 42</option>
-        <option value="ASK">碼數待問</option>
-      </select>
-      <select id="maxPriceSelect" aria-label="價錢上限" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
-        <option value="700">≤ HK$700</option>
-        <option value="1500">≤ HK$1,500</option>
-        <option value="3000" selected>≤ HK$3,000</option>
-        <option value="100000">全部價錢</option>
-      </select>
-      <select id="sortSelect" aria-label="排序方式" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-xs font-medium">
-        <option value="price_asc">價錢：低 → 高</option>
-        <option value="price_desc">價錢：高 → 低</option>
-        <option value="newest">最新偵測</option>
-      </select>
+    <!-- Compact Mobile-First Filter Area -->
+    <div id="filterBar" class="space-y-2">
+      <div class="flex items-center gap-2">
+        <input id="searchInput" type="search" placeholder="搜尋品牌、簡稱 (RV/JC/CL)、賣家..." class="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs focus:outline-none focus:border-[#1A1715]" />
+        <button id="toggleFilterBtn" type="button" class="shrink-0 px-3.5 min-h-[38px] rounded-full bg-white border border-[#E6E0D6] text-xs font-semibold text-[#1A1715]">
+          篩選<span id="activeFilterCount"></span>
+        </button>
+      </div>
+
+      <!-- Quick chips row -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+        <button id="hasImageToggle" type="button" aria-pressed="false" class="shrink-0 px-3 py-1.5 rounded-full border border-[#E6E0D6] bg-white text-[#5C554E] font-medium">
+          只看有實圖
+        </button>
+        <button id="heelsOnlyToggle" type="button" aria-pressed="false" class="shrink-0 px-3 py-1.5 rounded-full border border-[#E6E0D6] bg-white text-[#5C554E] font-medium">
+          只看高跟鞋
+        </button>
+        <button id="resetFiltersBtn" type="button" class="hidden shrink-0 px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-900 font-medium">
+          重設篩選
+        </button>
+      </div>
+
+      <!-- Expandable Advanced Filters -->
+      <div id="advancedFilters" class="hidden sm:flex flex-wrap items-center gap-2 pt-0.5">
+        <select id="brandSelect" aria-label="品牌篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="ALL">全部品牌</option>
+        </select>
+        <select id="sourceSelect" aria-label="平台篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="ALL">全部平台</option>
+          <option value="HULA HK">HULA HK</option>
+          <option value="Carousell HK">Carousell HK</option>
+        </select>
+        <select id="typeSelect" aria-label="鞋款篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="ALL">全部鞋款</option>
+          <option value="heel">高跟鞋</option>
+          <option value="non_heel">平底／涼鞋／靴</option>
+        </select>
+        <select id="sizeSelect" aria-label="尺碼篩選" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="ALL">全部尺碼</option>
+          <option value="40">EU 40</option>
+          <option value="40.5">EU 40.5</option>
+          <option value="41">EU 41</option>
+          <option value="41.5">EU 41.5</option>
+          <option value="42">EU 42</option>
+          <option value="ASK">碼數待問</option>
+        </select>
+        <select id="maxPriceSelect" aria-label="價錢上限" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="700">≤ HK$700</option>
+          <option value="1500">≤ HK$1,500</option>
+          <option value="3000" selected>≤ HK$3,000</option>
+          <option value="100000">全部價錢</option>
+        </select>
+        <select id="originSelect" aria-label="來源策略" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="ALL">全部來源</option>
+          <option value="buried">沉底筍貨</option>
+          <option value="recent">最新上架</option>
+        </select>
+        <select id="sortSelect" aria-label="排序方式" class="px-3 py-2 rounded-full bg-white border border-[#E6E0D6] text-[16px] sm:text-xs font-medium">
+          <option value="price_asc">價錢：低 → 高</option>
+          <option value="price_desc">價錢：高 → 低</option>
+          <option value="newest">最新偵測</option>
+        </select>
+      </div>
+
+      <p id="resultsMeta" class="text-[11px] text-[#7A7269]"></p>
     </div>
 
     <!-- Auto-classified cards grid (read-only) -->
-    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    <div id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start"></div>
 
     <!-- 17-brand quick search hub -->
     <div id="hubView" class="hidden space-y-3"></div>
@@ -80,7 +120,7 @@
     <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-3.5 shadow-xl border border-[#E6E0D6]">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-bold">開 App 自動更新設定（只存本機）</h2>
-        <button id="closeSettingsBtn" class="text-stone-400 hover:text-stone-700 text-lg leading-none" aria-label="關閉">×</button>
+        <button id="closeSettingsBtn" class="w-9 h-9 rounded-full text-stone-400 hover:text-stone-700 text-xl leading-none flex items-center justify-center" aria-label="關閉">×</button>
       </div>
       <p class="text-[11px] text-[#7A7269] leading-relaxed">
         貼上只限 <code class="px-1 bg-stone-100 rounded">DavT125/HLvault-HK</code> 嘅 Fine-grained GitHub Token（權限只需要 <strong>Actions: Read and write</strong>）。Token <strong>只存喺你呢部手機嘅 localStorage</strong>，唔會上載到 GitHub。
@@ -90,58 +130,58 @@
       </p>
       <div class="space-y-2">
         <label class="block text-[11px] font-semibold">GitHub Repository（可改）</label>
-        <input id="repoInput" type="text" value="DavT125/HLvault-HK" class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-xs" />
+        <input id="repoInput" type="text" value="DavT125/HLvault-HK" class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-[16px] sm:text-xs" />
         <label class="block text-[11px] font-semibold">Fine-grained PAT Token</label>
-        <input id="patInput" type="password" placeholder="github_pat_..." class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-xs" autocomplete="off" />
+        <input id="patInput" type="password" placeholder="github_pat_..." class="w-full px-3 py-2 rounded-xl border border-[#E6E0D6] text-[16px] sm:text-xs" autocomplete="off" />
         <label class="flex items-center gap-2 text-[11px] pt-1">
-          <input id="autoOnOpenChk" type="checkbox" class="rounded" />
+          <input id="autoOnOpenChk" type="checkbox" class="rounded w-4 h-4" />
           <span>每次開 App 自動背景觸發更新（15 分鐘冷卻）</span>
         </label>
       </div>
       <p id="settingsStatus" class="text-[11px] text-[#7A7269]"></p>
       <div class="grid grid-cols-3 gap-2 pt-1">
-        <button id="clearPatBtn" class="py-2 rounded-xl border border-stone-300 text-stone-700 text-[11px] font-medium">清除</button>
-        <button id="triggerNowBtn" class="py-2 rounded-xl border border-[#1A1715] text-[#1A1715] text-[11px] font-semibold">立即觸發</button>
-        <button id="savePatBtn" class="py-2 rounded-xl bg-[#1A1715] text-white text-[11px] font-semibold">儲存設定</button>
+        <button id="clearPatBtn" class="min-h-[40px] rounded-xl border border-stone-300 text-stone-700 text-[11px] font-medium">清除</button>
+        <button id="triggerNowBtn" class="min-h-[40px] rounded-xl border border-[#1A1715] text-[#1A1715] text-[11px] font-semibold">立即觸發</button>
+        <button id="savePatBtn" class="min-h-[40px] rounded-xl bg-[#1A1715] text-white text-[11px] font-semibold">儲存設定</button>
       </div>
     </div>
   </div>
 
   <!-- Fixed Mobile Bottom Navigation -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-1 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-around">
-    <button data-mode="on_sale" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]">
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-[#E6E0D6] px-1 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] flex items-center justify-around gap-1">
+    <button data-mode="on_sale" class="mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]">
       <span>可以購買 (<span id="onSaleBadge">0</span>)</span>
     </button>
-    <button data-mode="sold" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+    <button id="soldTabBtn" data-mode="sold" class="mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-medium text-[#7A7269]">
       <span>已售罄 (<span id="soldBadge">0</span>)</span>
     </button>
-    <button data-mode="unknown" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+    <button data-mode="unknown" class="mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-medium text-[#7A7269]">
       <span>待確認 (<span id="unknownBadge">0</span>)</span>
     </button>
-    <button data-mode="hub" class="mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]">
+    <button data-mode="hub" class="mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-medium text-[#7A7269]">
       <span>一鍵直搜</span>
     </button>
   </nav>
 
   <script>
     const QUICK_BRANDS = [
-      { name: 'Roger Vivier', aliases: 'RV / 方扣 / Rofer Vivier', slug: 'roger-vivier-heels' },
-      { name: 'Christian Louboutin', aliases: 'CL / 紅底鞋', slug: 'louboutin-heels' },
-      { name: 'Jimmy Choo', aliases: 'JC / 婚鞋閃粉', slug: 'jimmy-choo-heels' },
-      { name: 'Valentino', aliases: '窩釘 / Rockstud', slug: 'valentino-heels' },
-      { name: 'Salvatore Ferragamo', aliases: 'SF / Vinaigamo / 蝴蝶結', slug: 'ferragamo-heels' },
-      { name: 'Sergio Rossi', aliases: 'SR / RS / 金屬片', slug: 'sergio-rossi-heels' },
-      { name: 'Rene Caovilla', aliases: 'RC / 蛇形繞腳', slug: 'rene-caovilla-heels' },
-      { name: 'Miu Miu', aliases: '瑪麗珍 / 芭蕾扣帶', slug: 'miu-miu-heels' },
-      { name: 'Manolo Blahnik', aliases: 'MB / 鑽扣方頭', slug: 'manolo-blahnik-heels' },
-      { name: 'Aquazzura', aliases: '菠蘿鞋 / 綁帶', slug: 'aquazzura-heels' },
-      { name: 'Gianvito Rossi', aliases: 'GR / 透明拼接', slug: 'gianvito-rossi-heels' },
-      { name: 'Chanel', aliases: '小香 / 雙色鞋', slug: 'chanel-heels' },
-      { name: 'Dior', aliases: "J'Adior / 貓跟", slug: 'dior-heels' },
-      { name: 'Saint Laurent', aliases: 'YSL / Opyum', slug: 'ysl-heels' },
-      { name: 'Prada', aliases: '三角標 / 尖頭', slug: 'prada-heels' },
-      { name: 'Gucci', aliases: '馬銜扣 / 絲絨', slug: 'gucci-heels' },
-      { name: 'Bottega Veneta', aliases: 'BV / 方頭編織', slug: 'bottega-veneta-heels' }
+      { tier: 1, name: 'Roger Vivier', aliases: 'RV / 方扣 / Rofer Vivier', slug: 'roger-vivier-heels' },
+      { tier: 1, name: 'Christian Louboutin', aliases: 'CL / 紅底鞋', slug: 'louboutin-heels' },
+      { tier: 1, name: 'Jimmy Choo', aliases: 'JC / 婚鞋閃粉', slug: 'jimmy-choo-heels' },
+      { tier: 1, name: 'Valentino', aliases: '窩釘 / Rockstud', slug: 'valentino-heels' },
+      { tier: 2, name: 'Salvatore Ferragamo', aliases: 'SF / Vinaigamo / 蝴蝶結', slug: 'ferragamo-heels' },
+      { tier: 2, name: 'Sergio Rossi', aliases: 'SR / RS / 金屬片', slug: 'sergio-rossi-heels' },
+      { tier: 2, name: 'Rene Caovilla', aliases: 'RC / 蛇形繞腳', slug: 'rene-caovilla-heels' },
+      { tier: 2, name: 'Miu Miu', aliases: '瑪麗珍 / 芭蕾扣帶', slug: 'miu-miu-heels' },
+      { tier: 2, name: 'Manolo Blahnik', aliases: 'MB / 鑽扣方頭', slug: 'manolo-blahnik-heels' },
+      { tier: 2, name: 'Aquazzura', aliases: '菠蘿鞋 / 綁帶', slug: 'aquazzura-heels' },
+      { tier: 2, name: 'Gianvito Rossi', aliases: 'GR / 透明拼接', slug: 'gianvito-rossi-heels' },
+      { tier: 2, name: 'Chanel', aliases: '小香 / 雙色鞋', slug: 'chanel-heels' },
+      { tier: 2, name: 'Dior', aliases: "J'Adior / 貓跟", slug: 'dior-heels' },
+      { tier: 2, name: 'Saint Laurent', aliases: 'YSL / Opyum', slug: 'ysl-heels' },
+      { tier: 2, name: 'Prada', aliases: '三角標 / 尖頭', slug: 'prada-heels' },
+      { tier: 2, name: 'Gucci', aliases: '馬銜扣 / 絲絨', slug: 'gucci-heels' },
+      { tier: 2, name: 'Bottega Veneta', aliases: 'BV / 方頭編織', slug: 'bottega-veneta-heels' }
     ];
 
     const COOLDOWN_MS = 15 * 60 * 1000;
@@ -152,14 +192,21 @@
 
     let allItems = [];
     let lastMetaUpdatedAt = '';
+    let lastMetaSkipSold = true;
     let mode = 'on_sale';
     let pollTimer = null;
+    let pollBaselineTs = '';
+    let pollTries = 0;
+    let onlyWithImage = false;
+    let lastPoolTarget = 100;
+    let hubQuery = '';
+    let filtersOpen = false;
 
     function getStore(k, fallback = '') {
       try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; }
     }
     function setStore(k, v) {
-      try { localStorage.setItem(k, v); } catch {}
+      try { localStorage.setItem(k, v); return true; } catch { return false; }
     }
     function delStore(k) {
       try { localStorage.removeItem(k); } catch {}
@@ -179,6 +226,23 @@
       } catch { return fallback; }
     }
 
+    function formatRelativeHK(iso) {
+      if (!iso) return '尚未更新';
+      const ms = Date.parse(iso);
+      if (!Number.isFinite(ms)) return '尚未更新';
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      let rel = '剛剛';
+      if (diffSec >= 86400) rel = `${Math.floor(diffSec / 86400)} 日前`;
+      else if (diffSec >= 3600) rel = `${Math.floor(diffSec / 3600)} 小時前`;
+      else if (diffSec >= 60) rel = `${Math.floor(diffSec / 60)} 分鐘前`;
+      const abs = new Date(ms).toLocaleString('zh-HK', { hour12: false, timeZone: 'Asia/Hong_Kong' });
+      return `${rel}（${abs} HKT）`;
+    }
+
+    function updateTimestampText() {
+      document.getElementById('updatedAtText').textContent = `上次更新：${formatRelativeHK(lastMetaUpdatedAt)}`;
+    }
+
     function normalizeBucket(item) {
       const st = String(item.sale_status || 'on_sale').toLowerCase();
       if (st === 'sold' || st === 'reserved') return 'sold';
@@ -192,6 +256,15 @@
       if (st === 'sold') return '已售罄';
       if (st === 'unknown') return '待確認';
       return item.is_suspect ? '疑似放盤' : '可以購買';
+    }
+
+    function detectShoeType(item) {
+      if (item.shoe_type && item.shoe_type !== 'unknown') return item.shoe_type;
+      const hay = `${item.title || ''} ${item.check_point || ''} ${(item.cues || []).join(' ')}`.toLowerCase();
+      if (/(flat|flats|平底|ballet|espadrille|loafer|樂福|boot|靴|slipper|拖鞋)/.test(hay)) return 'flat';
+      if (/(sandal|涼鞋)/.test(hay)) return 'sandal';
+      if (/(heel|pump|stiletto|slingback|高跟|高踭|貓跟|婚鞋)/.test(hay)) return 'heel';
+      return 'unknown';
     }
 
     function reasonBadgeText(item) {
@@ -208,51 +281,161 @@
       return '判定：搜尋摘要待查按鈕';
     }
 
-    function showSyncBanner(msg, tone = 'sky') {
+    function showSyncBanner(msg, tone = 'sky', showCancel = false) {
       const el = document.getElementById('syncBanner');
-      if (!msg) { el.classList.add('hidden'); return; }
-      el.className = `rounded-2xl p-3 text-xs border ${
+      if (!msg) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      el.className = `rounded-2xl p-3 text-xs border flex items-center justify-between gap-2 ${
         tone === 'ok'
           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
           : tone === 'warn'
             ? 'bg-amber-50 border-amber-200 text-amber-900'
             : 'bg-sky-50 border-sky-200 text-sky-900'
       }`;
-      el.textContent = msg;
+      el.innerHTML = `<span>${escapeHtml(msg)}</span>${showCancel ? `<button id="cancelPollBtn" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-current text-[10px] font-semibold">停止等待</button>` : ''}`;
+      if (showCancel) {
+        document.getElementById('cancelPollBtn').addEventListener('click', () => {
+          stopPolling();
+          showSyncBanner('已停止自動輪詢，稍後可撳「重讀快取」。', 'warn', false);
+        });
+      }
       el.classList.remove('hidden');
+    }
+
+    function populateBrandSelect() {
+      const sel = document.getElementById('brandSelect');
+      const prev = sel.value;
+      const counts = {};
+      allItems.forEach(x => {
+        const b = x.brand || 'Unknown';
+        counts[b] = (counts[b] || 0) + 1;
+      });
+      sel.innerHTML = `<option value="ALL">全部品牌</option>` + QUICK_BRANDS.map(b => {
+        const c = counts[b.name] || 0;
+        return `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)}${c ? ` (${c})` : ''}</option>`;
+      }).join('');
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
     }
 
     function renderHub() {
       const hub = document.getElementById('hubView');
-      hub.innerHTML = `
-        <div class="bg-white border border-[#E6E0D6] rounded-2xl p-4 space-y-1">
-          <h2 class="text-sm font-bold">17 品牌簡稱一鍵直搜（Carousell HK / HULA HK）</h2>
-          <p class="text-[11px] text-[#7A7269]">喺你手機直接開原網搜尋，即時睇最新放盤與實圖。</p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${QUICK_BRANDS.map(b => {
-            const url = `https://www.carousell.com.hk/%E5%A5%B3%E8%A3%9D/%E9%AB%98%E8%B7%9F%E9%9E%8B/${encodeURIComponent(b.slug)}/q-5514/`;
-            const hulaUrl = `https://thehula.com/collections/shoes?q=${encodeURIComponent(b.name)}`;
-            return `
-              <div class="bg-white border border-[#E6E0D6] rounded-2xl p-3.5 space-y-2">
-                <div>
-                  <div class="font-bold text-sm">${escapeHtml(b.name)}</div>
-                  <div class="text-[11px] text-[#7A7269]">別名／關鍵詞：${escapeHtml(b.aliases)}</div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-xl bg-[#1A1715] text-white text-center text-[11px] font-semibold">Carousell 直搜</a>
-                  <a href="${escapeHtml(hulaUrl)}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-xl border border-[#1A1715] text-[#1A1715] text-center text-[11px] font-semibold">HULA HK</a>
-                </div>
+      const counts = {};
+      allItems.forEach(x => {
+        const b = x.brand || '';
+        if (b) counts[b] = (counts[b] || 0) + 1;
+      });
+      const q = hubQuery.trim().toLowerCase();
+      const filtered = QUICK_BRANDS.filter(b => !q || `${b.name} ${b.aliases}`.toLowerCase().includes(q));
+      const tier1 = filtered.filter(b => b.tier === 1);
+      const tier2 = filtered.filter(b => b.tier === 2);
+
+      const cardHtml = b => {
+        const url = `https://www.carousell.com.hk/%E5%A5%B3%E8%A3%9D/%E9%AB%98%E8%B7%9F%E9%9E%8B/${encodeURIComponent(b.slug)}/q-5514/`;
+        const hulaUrl = `https://thehula.com/collections/shoes?q=${encodeURIComponent(b.name)}`;
+        const cnt = counts[b.name] || 0;
+        return `
+          <div class="bg-white border border-[#E6E0D6] rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${escapeHtml(b.name)}</div>
+                <div class="text-[11px] text-[#7A7269]">${escapeHtml(b.aliases)}</div>
               </div>
-            `;
-          }).join('')}
+              ${cnt ? `<span class="shrink-0 px-2 py-0.5 rounded-full bg-[#F3EFE9] text-[#1A1715] text-[10px] font-semibold">${cnt} 筆</span>` : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="min-h-[36px] flex items-center justify-center rounded-xl bg-[#1A1715] text-white text-[11px] font-semibold">Carousell 直搜</a>
+              <a href="${escapeHtml(hulaUrl)}" target="_blank" rel="noopener noreferrer" class="min-h-[36px] flex items-center justify-center rounded-xl border border-[#1A1715] text-[#1A1715] text-[11px] font-semibold">HULA HK</a>
+            </div>
+          </div>`;
+      };
+
+      hub.innerHTML = `
+        <div class="bg-white border border-[#E6E0D6] rounded-2xl p-4 space-y-2.5">
+          <div>
+            <h2 class="text-sm font-bold">17 品牌簡稱一鍵直搜（Carousell HK / HULA HK）</h2>
+            <p class="text-[11px] text-[#7A7269]">直接跳轉原網睇最新放盤與實圖；括號數字代表目前快取盤數。</p>
+          </div>
+          <input id="hubSearchInput" type="search" value="${escapeHtml(hubQuery)}" placeholder="搜尋品牌或別名（如 RV、紅底、JC）..." class="w-full px-3.5 py-2 rounded-full bg-[#FAF8F5] border border-[#E6E0D6] text-[16px] sm:text-xs focus:outline-none focus:border-[#1A1715]" />
         </div>
+        ${tier1.length ? `<div class="space-y-2"><h3 class="text-xs font-bold text-[#5C554E] px-1">核心目標品牌</h3><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${tier1.map(cardHtml).join('')}</div></div>` : ''}
+        ${tier2.length ? `<div class="space-y-2"><h3 class="text-xs font-bold text-[#5C554E] px-1">其他經典名牌</h3><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${tier2.map(cardHtml).join('')}</div></div>` : ''}
+        ${!filtered.length ? `<div class="bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-6 text-center text-xs text-[#7A7269]">搵唔到符合「${escapeHtml(hubQuery)}」嘅品牌。</div>` : ''}
       `;
+
+      const hi = document.getElementById('hubSearchInput');
+      if (hi) {
+        hi.addEventListener('input', e => {
+          hubQuery = e.target.value;
+          const pos = e.target.selectionStart;
+          renderHub();
+          const next = document.getElementById('hubSearchInput');
+          if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+        });
+      }
     }
 
     function itemSortPrice(item) {
       const p = Number(item.total_hkd ?? item.price_hkd ?? 0);
       return p > 0 ? p : 999999;
+    }
+
+    function matchesFilters(x, bucket) {
+      const maxP = Number(document.getElementById('maxPriceSelect').value) || 3000;
+      const srcFilter = document.getElementById('sourceSelect').value;
+      const brandFilter = document.getElementById('brandSelect').value;
+      const typeFilter = document.getElementById('typeSelect').value;
+      const sizeFilter = document.getElementById('sizeSelect').value;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      if (srcFilter !== 'ALL' && (x.source || '') !== srcFilter) return false;
+      if (brandFilter !== 'ALL' && (x.brand || '') !== brandFilter) return false;
+      if (onlyWithImage && !safeUrl(x.image_url, '')) return false;
+
+      if (typeFilter === 'heel') {
+        if (detectShoeType(x) !== 'heel') return false;
+      } else if (typeFilter === 'non_heel') {
+        const st = detectShoeType(x);
+        if (st === 'heel' || st === 'unknown') return false;
+      }
+
+      const sizes = Array.isArray(x.eu_sizes) ? x.eu_sizes.map(String) : [];
+      if (sizeFilter === 'ASK' && sizes.length > 0) return false;
+      if (sizeFilter !== 'ALL' && sizeFilter !== 'ASK' && !sizes.includes(sizeFilter)) return false;
+
+      const hasPrice = Number(x.price_hkd) > 0;
+      const totalVal = Number(x.total_hkd ?? x.price_hkd ?? Infinity);
+      if (bucket !== 'sold' && hasPrice && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
+
+      if (q) {
+        const cuesStr = Array.isArray(x.cues) ? x.cues.join(' ') : '';
+        const hay = `${x.brand || ''} ${x.title || ''} ${x.description || ''} ${x.check_point || ''} ${cuesStr} ${x.source || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function countActiveFilters() {
+      let n = 0;
+      if (document.getElementById('searchInput').value.trim()) n++;
+      if (document.getElementById('brandSelect').value !== 'ALL') n++;
+      if (document.getElementById('sourceSelect').value !== 'ALL') n++;
+      if (document.getElementById('typeSelect').value !== 'ALL') n++;
+      if (document.getElementById('sizeSelect').value !== 'ALL') n++;
+      if (document.getElementById('maxPriceSelect').value !== '3000') n++;
+      if (onlyWithImage) n++;
+      return n;
+    }
+
+    function compactHeaderHtml(s, isSold, isUnknown, failedImg = false) {
+      const badgeCls = isSold
+        ? 'bg-stone-800 text-white'
+        : (isUnknown ? 'bg-sky-700 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'));
+      return `<div class="px-3.5 pt-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715] text-white truncate">${escapeHtml(s.brand || 'Designer')}</span>
+          ${failedImg ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-[#7A7269] text-[9px] shrink-0">無預覽圖</span>` : ''}
+        </div>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
+      </div>`;
     }
 
     function render() {
@@ -265,9 +448,44 @@
       const soldAll = allItems.filter(x => normalizeBucket(x) === 'sold');
       const unknownAll = allItems.filter(x => normalizeBucket(x) === 'unknown');
 
-      document.getElementById('onSaleBadge').textContent = onSaleAll.length;
-      document.getElementById('soldBadge').textContent = soldAll.length;
-      document.getElementById('unknownBadge').textContent = unknownAll.length;
+      const onSaleFiltered = onSaleAll.filter(x => matchesFilters(x, 'on_sale'));
+      const soldFiltered = soldAll.filter(x => matchesFilters(x, 'sold'));
+      const unknownFiltered = unknownAll.filter(x => matchesFilters(x, 'unknown'));
+
+      const fmtBadge = (f, t) => (f === t ? String(t) : `${f}/${t}`);
+      document.getElementById('onSaleBadge').textContent = fmtBadge(onSaleFiltered.length, onSaleAll.length);
+      document.getElementById('soldBadge').textContent = fmtBadge(soldFiltered.length, soldAll.length);
+      const soldTabBtn = document.getElementById('soldTabBtn');
+      if (soldTabBtn) {
+        const hasSold = soldAll.length > 0;
+        soldTabBtn.classList.toggle('hidden', lastMetaSkipSold && !hasSold);
+        if (lastMetaSkipSold && !hasSold && mode === 'sold') {
+          mode = 'on_sale';
+          document.querySelectorAll('.mode-btn').forEach(b => {
+            const active = b.dataset.mode === mode;
+            b.classList.toggle('bg-[#F3EFE9]', active);
+            b.classList.toggle('font-bold', active);
+            b.classList.toggle('text-[#1A1715]', active);
+            b.classList.toggle('font-medium', !active);
+            b.classList.toggle('text-[#7A7269]', !active);
+          });
+        }
+      }
+      document.getElementById('unknownBadge').textContent = fmtBadge(unknownFiltered.length, unknownAll.length);
+
+      const af = countActiveFilters();
+      document.getElementById('activeFilterCount').textContent = af ? ` (${af})` : '';
+      document.getElementById('resetFiltersBtn').classList.toggle('hidden', af === 0);
+
+      // Sync quick chip styles
+      const imgChip = document.getElementById('hasImageToggle');
+      imgChip.setAttribute('aria-pressed', String(onlyWithImage));
+      imgChip.className = `shrink-0 px-3 py-1.5 rounded-full border font-medium ${onlyWithImage ? 'bg-[#1A1715] text-white border-[#1A1715]' : 'bg-white text-[#5C554E] border-[#E6E0D6]'}`;
+
+      const isHeelOnly = document.getElementById('typeSelect').value === 'heel';
+      const heelChip = document.getElementById('heelsOnlyToggle');
+      heelChip.setAttribute('aria-pressed', String(isHeelOnly));
+      heelChip.className = `shrink-0 px-3 py-1.5 rounded-full border font-medium ${isHeelOnly ? 'bg-[#1A1715] text-white border-[#1A1715]' : 'bg-white text-[#5C554E] border-[#E6E0D6]'}`;
 
       if (mode === 'hub') {
         grid.classList.add('hidden');
@@ -281,33 +499,12 @@
       grid.classList.remove('hidden');
       filterBar.classList.remove('hidden');
 
-      // Hide/disable price filter on Sold tab where all sold items should remain visible
       maxPriceEl.disabled = (mode === 'sold');
       maxPriceEl.classList.toggle('opacity-40', mode === 'sold');
 
-      const maxP = Number(maxPriceEl.value) || 3000;
-      const srcFilter = document.getElementById('sourceSelect').value;
-      const sizeFilter = document.getElementById('sizeSelect').value;
+      const poolTotal = mode === 'sold' ? soldAll.length : (mode === 'unknown' ? unknownAll.length : onSaleAll.length);
+      let list = mode === 'sold' ? soldFiltered : (mode === 'unknown' ? unknownFiltered : onSaleFiltered);
       const sortMode = document.getElementById('sortSelect').value;
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-
-      const pool = mode === 'sold' ? soldAll : (mode === 'unknown' ? unknownAll : onSaleAll);
-      let list = pool.filter(x => {
-        if (srcFilter !== 'ALL' && (x.source || '') !== srcFilter) return false;
-        const sizes = Array.isArray(x.eu_sizes) ? x.eu_sizes.map(String) : [];
-        if (sizeFilter === 'ASK' && sizes.length > 0) return false;
-        if (sizeFilter !== 'ALL' && sizeFilter !== 'ASK' && !sizes.includes(sizeFilter)) return false;
-
-        const hasPrice = Number(x.price_hkd) > 0;
-        const totalVal = Number(x.total_hkd ?? x.price_hkd ?? Infinity);
-        if (mode !== 'sold' && hasPrice && (!Number.isFinite(totalVal) || totalVal > maxP)) return false;
-        if (q) {
-          const cuesStr = Array.isArray(x.cues) ? x.cues.join(' ') : '';
-          const hay = `${x.brand || ''} ${x.title || ''} ${x.description || ''} ${x.check_point || ''} ${cuesStr} ${x.source || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
 
       list = [...list].sort((a, b) => {
         if (sortMode === 'price_desc') {
@@ -321,12 +518,14 @@
         return itemSortPrice(a) - itemSortPrice(b);
       });
 
+      document.getElementById('resultsMeta').textContent = `顯示 ${list.length} / ${poolTotal} 盤源（目標庫存 ${lastPoolTarget}）`;
+
       if (!list.length) {
         const emptyMsg = mode === 'sold'
           ? '目前篩選條件下未有已售罄盤源。'
           : (mode === 'unknown'
               ? '目前篩選條件下冇待確認嘅結果。'
-              : '目前篩選條件下暫無可購買盤源，試吓放寬尺碼、調高價錢上限或轉去「全部平台」。');
+              : '目前篩選條件下暫無可購買盤源，試吓撳「重設篩選」。');
         grid.innerHTML = `<div class="col-span-full bg-white border border-dashed border-[#D6CEC2] rounded-2xl p-8 text-center text-xs text-[#7A7269]">${emptyMsg}</div>`;
         return;
       }
@@ -336,39 +535,42 @@
         const isSold = bucket === 'sold';
         const isUnknown = bucket === 'unknown';
         const imgSrc = safeUrl(s.image_url, '');
+        const fbSrc = safeUrl(s.fallback_image_url || s.thumbnail_url || '', '');
         const linkHref = safeUrl(s.listing_url, '#');
         const badgeCls = isSold
           ? 'bg-stone-800 text-white'
           : (isUnknown ? 'bg-sky-700 text-white' : (s.is_suspect ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'));
         const sizes = Array.isArray(s.eu_sizes) ? s.eu_sizes : [];
         const cues = Array.isArray(s.cues) ? s.cues.slice(0, 3) : [];
+        const shoeType = detectShoeType(s);
         const hasShip = Number(s.shipping_hkd) > 0 && Number(s.price_hkd) > 0 && !isSold;
         const totalTxt = (hasShip && Number(s.total_hkd) > Number(s.price_hkd))
           ? `<div class="text-[10px] text-[#7A7269]">含運約 HK$${escapeHtml(s.total_hkd)}</div>`
           : '';
 
         const priceHtml = Number(s.price_hkd) > 0
-          ? `<div class="text-right leading-tight">
+          ? `<div class="text-right leading-tight shrink-0">
                <span class="font-bold text-base ${isSold ? 'line-through text-stone-400' : 'text-[#1A1715]'}">HK$${escapeHtml(s.price_hkd)}</span>
                ${totalTxt}
              </div>`
-          : `<span class="text-sky-800 text-xs font-semibold">撳入原 Post 睇價</span>`;
+          : `<span class="text-sky-800 text-xs font-semibold shrink-0">撳入原 Post 睇價</span>`;
 
         const sizeBadge = sizes.length
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F3EFE9] text-[#1A1715]">EU ${escapeHtml(sizes.join('/'))}</span>${s.is_hidden_in_desc ? `<span class="px-1.5 py-0.5 rounded text-[9px] bg-amber-50 text-amber-800 border border-amber-200">內文碼數</span>` : ''}`
           : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">碼數待問</span>`;
 
+        const typeBadge = shoeType === 'flat'
+          ? `<span class="px-1.5 py-0.5 rounded text-[9px] bg-stone-100 text-stone-700 border border-stone-200">平底鞋</span>`
+          : (shoeType === 'sandal' ? `<span class="px-1.5 py-0.5 rounded text-[9px] bg-stone-100 text-stone-700 border border-stone-200">涼鞋</span>` : '');
+
+        const compactHtml = compactHeaderHtml(s, isSold, isUnknown, true);
         const metaTop = imgSrc
-          ? `<div class="relative aspect-[4/3] bg-[#F3EFE9]">
-               <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover ${isSold ? 'grayscale opacity-75' : ''}" loading="lazy" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" />
-               <div class="hidden w-full h-full flex flex-col items-center justify-center gap-1 px-4 text-center text-[11px] text-[#7A7269]"><span class="text-base opacity-60">👠</span><span>預覽圖未能載入 · 撳下方睇原 Post</span></div>
+          ? `<div data-card-media data-compact-header="${escapeHtml(compactHtml)}" class="relative aspect-[4/3] bg-[#F3EFE9]">
+               <img src="${escapeHtml(imgSrc)}" ${fbSrc ? `data-fallback-src="${escapeHtml(fbSrc)}"` : ''} alt="${escapeHtml(s.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover ${isSold ? 'grayscale opacity-75' : ''}" loading="lazy" decoding="async" />
                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715]/85 text-white">${escapeHtml(s.brand || 'Designer')}</span>
                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
              </div>`
-          : `<div class="px-3.5 pt-3 flex items-center justify-between gap-2">
-               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#1A1715] text-white">${escapeHtml(s.brand || 'Designer')}</span>
-               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escapeHtml(statusLabel(s))}</span>
-             </div>`;
+          : compactHeaderHtml(s, isSold, isUnknown, false);
 
         return `
           <article class="bg-white border ${isSold ? 'border-stone-300' : 'border-[#E6E0D6]'} rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
@@ -378,7 +580,11 @@
                 <div class="flex items-start justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[10px] font-medium text-[#7A7269]">${escapeHtml(s.source || 'Carousell HK')}</span>
+                    ${s.sort_origin === 'buried'
+                      ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">沉底</span>'
+                      : (s.sort_origin === 'recent' ? '<span class="px-1.5 py-0.5 rounded text-[9px] bg-stone-100 text-stone-600">新盤</span>' : '')}
                     ${sizeBadge}
+                    ${typeBadge}
                   </div>
                   ${priceHtml}
                 </div>
@@ -386,16 +592,30 @@
                 ${s.description ? `<p class="text-[11px] text-[#5C554E] leading-relaxed line-clamp-2">${escapeHtml(s.description)}</p>` : ''}
                 ${s.check_point ? `<p class="text-[10px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug">${escapeHtml(s.check_point)}</p>` : ''}
                 ${cues.length ? `<div class="flex flex-wrap gap-1">${cues.map(c => `<span class="px-1.5 py-0.5 rounded bg-[#F3EFE9] text-[#5C554E] text-[9px]">${escapeHtml(c)}</span>`).join('')}</div>` : ''}
-                <p class="text-[10px] text-[#7A7269]">${escapeHtml(reasonBadgeText(s))}</p>
+                <p class="text-[10px] text-[#7A7269]">${escapeHtml(reasonBadgeText(s))}${s.listed_at ? ` · 上架 ${escapeHtml(String(s.listed_at).slice(0, 10))}` : ''}</p>
               </div>
             </div>
             <div class="p-3.5 pt-0">
-              <a href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="block w-full py-2 rounded-xl bg-[#1A1715] text-white text-center text-xs font-semibold">直達賣家原 Post →</a>
+              <a href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer" class="min-h-[38px] flex items-center justify-center w-full rounded-xl bg-[#1A1715] text-white text-xs font-semibold">直達賣家原 Post →</a>
             </div>
           </article>
         `;
       }).join('');
     }
+
+    // Delegated capture-phase image error fallback (no inline onerror; collapses dead 4:3 box)
+    document.getElementById('grid').addEventListener('error', (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      const fb = img.dataset.fallbackSrc;
+      if (fb && img.src !== fb) {
+        img.removeAttribute('data-fallback-src');
+        img.src = fb;
+        return;
+      }
+      const media = img.closest('[data-card-media]');
+      if (media) media.outerHTML = media.dataset.compactHeader || '';
+    }, true);
 
     function renderSourceHealth(meta) {
       const bar = document.getElementById('sourceHealthBar');
@@ -429,19 +649,21 @@
       if (btn && !silent) { btn.disabled = true; btn.textContent = '載入中...'; }
       const banner = document.getElementById('alertBanner');
       if (!silent) banner.classList.add('hidden');
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 10000);
       try {
-        const res = await fetch(`./data/listings.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./data/listings.json?t=${Date.now()}`, { cache: 'no-store', signal: ac.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         allItems = Array.isArray(data.items) ? data.items : [];
         const meta = data.meta || {};
         const prevTs = lastMetaUpdatedAt;
         lastMetaUpdatedAt = meta.updated_at || '';
-        const dt = lastMetaUpdatedAt
-          ? new Date(lastMetaUpdatedAt).toLocaleString('zh-HK', { hour12: false, timeZone: 'Asia/Hong_Kong' }) + ' HKT'
-          : '尚未更新';
-        document.getElementById('updatedAtText').textContent = `上次更新：${dt}`;
+        lastMetaSkipSold = (typeof meta.skip_sold === 'boolean') ? meta.skip_sold : true;
+        if (Number(meta.pool_target) > 0) lastPoolTarget = Number(meta.pool_target);
+        updateTimestampText();
         renderSourceHealth(meta);
+        populateBrandSelect();
         if (Array.isArray(meta.errors) && meta.errors.length) {
           const prefix = meta.circuit_broken ? '上次所有資料源都未能連線，已保留舊快取資料。' : '部分資料源更新異常（已保留舊快取）：';
           banner.textContent = `${prefix}（${meta.errors.join(' | ')}）`;
@@ -451,34 +673,44 @@
         return Boolean(prevTs && lastMetaUpdatedAt && lastMetaUpdatedAt !== prevTs);
       } catch (err) {
         if (!silent) {
-          banner.textContent = `讀取 listings 失敗：${err.message}`;
+          banner.textContent = err.name === 'AbortError' ? '讀取 listings 逾時，請稍後再試。' : `讀取 listings 失敗：${err.message}`;
           banner.classList.remove('hidden');
         }
         return false;
       } finally {
+        clearTimeout(timer);
         if (btn && !silent) { btn.disabled = false; btn.textContent = '重讀快取'; }
       }
     }
 
+    function stopPolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    async function pollOnce() {
+      pollTries += 1;
+      await loadData(true);
+      if (lastMetaUpdatedAt && lastMetaUpdatedAt !== pollBaselineTs) {
+        stopPolling();
+        showSyncBanner('已更新至最新結果 ✓', 'ok', false);
+        setTimeout(() => showSyncBanner(''), 4000);
+        return;
+      }
+      if (pollTries >= 12) {
+        stopPolling();
+        showSyncBanner('背景更新已完成派發（可能無新資料或 Pages 同步中），可稍後再撳「重讀快取」。', 'warn', false);
+        return;
+      }
+      showSyncBanner(`背景更新中（${pollTries}/12，每 10 秒檢查）...`, 'sky', true);
+    }
+
     function startPollingForNewData(baselineTs) {
-      if (pollTimer) clearInterval(pollTimer);
-      let tries = 0;
-      pollTimer = setInterval(async () => {
-        if (document.hidden) return;
-        tries += 1;
-        await loadData(true);
-        if (lastMetaUpdatedAt && lastMetaUpdatedAt !== baselineTs) {
-          clearInterval(pollTimer);
-          pollTimer = null;
-          showSyncBanner('已更新至最新結果 ✓', 'ok');
-          setTimeout(() => showSyncBanner(''), 4000);
-          return;
-        }
-        if (tries >= 12) {
-          clearInterval(pollTimer);
-          pollTimer = null;
-          showSyncBanner('背景更新已完成派發（可能無新資料或 Pages 同步中），可稍後再撳「重讀快取」。', 'warn');
-        }
+      stopPolling();
+      pollBaselineTs = baselineTs;
+      pollTries = 0;
+      showSyncBanner('背景更新已開始（0/12，每 10 秒檢查）...', 'sky', true);
+      pollTimer = setInterval(() => {
+        if (!document.hidden) pollOnce();
       }, 10000);
     }
 
@@ -492,9 +724,8 @@
       }
       const lastTrig = Number(getStore(LS_LAST_TRIGGER, '0'));
       const dataAge = lastMetaUpdatedAt ? (Date.now() - Date.parse(lastMetaUpdatedAt)) : Infinity;
-      if (!force && (Date.now() - lastTrig < COOLDOWN_MS || dataAge < COOLDOWN_MS)) {
-        return;
-      }
+      if (!force && (Date.now() - lastTrig < COOLDOWN_MS || dataAge < COOLDOWN_MS)) return;
+
       const baselineTs = lastMetaUpdatedAt;
       showSyncBanner('開 App 自動更新：正在背景觸發 GitHub Actions...', 'sky');
       try {
@@ -509,7 +740,6 @@
         });
         if (res.status === 204 || res.status === 200) {
           setStore(LS_LAST_TRIGGER, String(Date.now()));
-          showSyncBanner('背景更新已開始（約 20–90 秒，連 GitHub Pages 同步），完成後會自動重載...', 'sky');
           startPollingForNewData(baselineTs);
         } else {
           showSyncBanner(`觸發失敗（HTTP ${res.status}），請喺 ⚙︎ 檢查 Token 權限（需 Actions: Read and write）。`, 'warn');
@@ -533,10 +763,7 @@
       settingsStatus.textContent = getStore(LS_PAT) ? '已儲存本機 Token，開 App 會自動更新。' : '未設定 Token（只會顯示 GitHub 上現有快取）。';
       modal.classList.remove('hidden');
     }
-
-    function closeSettings() {
-      modal.classList.add('hidden');
-    }
+    function closeSettings() { modal.classList.add('hidden'); }
 
     document.getElementById('settingsBtn').addEventListener('click', openSettings);
     document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
@@ -549,10 +776,14 @@
         settingsStatus.textContent = 'Repo 格式唔啱，請用 owner/repo 格式。';
         return;
       }
-      setStore(LS_REPO, repoVal);
+      const okRepo = setStore(LS_REPO, repoVal);
       const p = patInput.value.trim();
-      if (p) setStore(LS_PAT, p); else delStore(LS_PAT);
-      setStore(LS_AUTO, autoChk.checked ? '1' : '0');
+      const okPat = p ? setStore(LS_PAT, p) : (delStore(LS_PAT), true);
+      const okAuto = setStore(LS_AUTO, autoChk.checked ? '1' : '0');
+      if (!okRepo || !okPat || !okAuto) {
+        settingsStatus.textContent = '無法寫入本機儲存（請檢查無痕模式／私隱設定）。';
+        return;
+      }
       settingsStatus.textContent = p ? '已儲存到本機 ✓' : '已儲存（未填 Token）';
       setTimeout(closeSettings, 600);
     });
@@ -570,10 +801,11 @@
         settingsStatus.textContent = 'Repo 格式唔啱，請用 owner/repo 格式。';
         return;
       }
-      setStore(LS_REPO, repoVal);
       const p = patInput.value.trim();
-      if (p) setStore(LS_PAT, p);
-      setStore(LS_AUTO, autoChk.checked ? '1' : '0');
+      if (!setStore(LS_REPO, repoVal) || (p && !setStore(LS_PAT, p)) || !setStore(LS_AUTO, autoChk.checked ? '1' : '0')) {
+        settingsStatus.textContent = '無法寫入本機儲存（請檢查無痕模式／私隱設定）。';
+        return;
+      }
       if (!getStore(LS_PAT)) {
         settingsStatus.textContent = '請先貼上 Fine-grained GitHub Token。';
         return;
@@ -582,21 +814,58 @@
       triggerWorkflowUpdate(true);
     });
 
+    // Filter controls
+    document.getElementById('toggleFilterBtn').addEventListener('click', () => {
+      filtersOpen = !filtersOpen;
+      const adv = document.getElementById('advancedFilters');
+      adv.classList.toggle('hidden', !filtersOpen);
+      adv.classList.toggle('flex', filtersOpen);
+    });
+    document.getElementById('hasImageToggle').addEventListener('click', () => {
+      onlyWithImage = !onlyWithImage;
+      render();
+    });
+    document.getElementById('heelsOnlyToggle').addEventListener('click', () => {
+      const sel = document.getElementById('typeSelect');
+      sel.value = sel.value === 'heel' ? 'ALL' : 'heel';
+      render();
+    });
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('brandSelect').value = 'ALL';
+      document.getElementById('sourceSelect').value = 'ALL';
+      document.getElementById('typeSelect').value = 'ALL';
+      document.getElementById('sizeSelect').value = 'ALL';
+      document.getElementById('maxPriceSelect').value = '3000';
+      onlyWithImage = false;
+      render();
+    });
+
     document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
       mode = b.dataset.mode;
       document.querySelectorAll('.mode-btn').forEach(x => {
-        x.className = 'mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#7A7269]';
+        x.className = 'mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-medium text-[#7A7269]';
       });
-      b.className = 'mode-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]';
+      b.className = 'mode-btn flex-1 min-h-[44px] flex flex-col items-center justify-center rounded-xl text-[11px] font-bold text-[#1A1715] bg-[#F3EFE9]';
       render();
     }));
 
-    document.getElementById('searchInput').addEventListener('input', render);
-    document.getElementById('sourceSelect').addEventListener('change', render);
-    document.getElementById('sizeSelect').addEventListener('change', render);
-    document.getElementById('maxPriceSelect').addEventListener('change', render);
-    document.getElementById('sortSelect').addEventListener('change', render);
+    ['searchInput', 'brandSelect', 'sourceSelect', 'typeSelect', 'sizeSelect', 'maxPriceSelect', 'sortSelect'].forEach(id => {
+      const el = document.getElementById(id);
+      el.addEventListener(id === 'searchInput' ? 'input' : 'change', render);
+    });
     document.getElementById('refreshBtn').addEventListener('click', () => loadData(false));
+
+    // Refresh relative timestamp every minute & immediately poll on tab refocus
+    setInterval(() => {
+      if (!document.hidden && lastMetaUpdatedAt) updateTimestampText();
+    }, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        if (lastMetaUpdatedAt) updateTimestampText();
+        if (pollTimer) pollOnce();
+      }
+    });
 
     // Initial load -> automatic on-open trigger if configured
     (async () => {

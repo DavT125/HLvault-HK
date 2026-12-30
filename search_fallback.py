@@ -1,5 +1,5 @@
 """
-Search-index fetcher for HLvault HK (v0.5.3).
+Search-index fetcher for HLvault HK (v0.6).
 Discovers public Carousell HK single-post listings (`site:carousell.com.hk/p/`)
 through search APIs (Serper.dev, SerpApi, or Google Custom Search JSON API)
 without connecting directly from GitHub Actions IPs to Carousell HK.
@@ -70,7 +70,7 @@ def _result_to_item(
     snippet: str,
     image_url: str = "",
 ) -> Dict[str, Any] | None:
-    from scraper import NOISE_BRAND_RE, _normalize_image_url, canonicalize_listing_url, detect_sale_status, deterministic_id, sanitize_http_url
+    from scraper import NOISE_BRAND_RE, SKIP_SOLD, _normalize_image_url, canonicalize_listing_url, classify_shoe_type, detect_sale_status, deterministic_id, sanitize_http_url
 
     href = sanitize_http_url(link, allowed_hosts=ALLOWED_CH_HOSTS)
     if not href or "/p/" not in href:
@@ -83,6 +83,8 @@ def _result_to_item(
     cleaned_for_size = REVIEW_NUM_RE.sub("", snippet)
 
     sale_status = detect_sale_status(snippet, title, allow_unknown=True)
+    if SKIP_SOLD and sale_status in ("sold", "reserved"):
+        return None
     sz = extract_sizes(None, title, cleaned_for_size)
     if sz.get("is_small_only"):
         return None
@@ -112,11 +114,14 @@ def _result_to_item(
         "shipping_hkd": shipping_val,
         "total_hkd": total_val,
         "status_reason": status_reason,
+        "sort_origin": "buried",
+        "listed_at": None,
         "image_url": img_clean,
         "listing_url": href,
         "description": snippet.strip(),
         "eu_sizes": sz["eu_sizes"],
         "is_hidden_in_desc": sz["is_hidden_in_desc"],
+        "shoe_type": classify_shoe_type(title, "", cleaned_for_size),
         "sale_status": sale_status,
         "status_source": "search_index",
     }
