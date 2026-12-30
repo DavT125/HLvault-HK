@@ -37,8 +37,14 @@ jobs:
           GOOGLE_CSE_KEY: ${{ secrets.GOOGLE_CSE_KEY }}
           GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
           MAX_PRICE_HKD: '3000'
-          CAROUSELL_BATCH_SIZE: '3'
-          APIFY_INCLUDE_DETAILS: '1'
+          CAROUSELL_BATCH_SIZE: '2'
+          APIFY_INCLUDE_DETAILS: '0'
+          SKIP_SOLD: '1'
+          POOL_TARGET_SIZE: '100'
+          BURIED_RATIO_PCT: '80'
+          BURIED_SORT_MODES: 'price_low,popular,best_match'
+          APIFY_MAX_ITEMS: '20'
+          APIFY_MAX_DETAIL_ITEMS: '0'
         run: python auto_update.py
 
       - name: Commit updated listings.json if changed
